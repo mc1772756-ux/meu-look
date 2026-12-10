@@ -5,7 +5,8 @@ from mediapipe.tasks.python import vision
 
 D = '/tmp/claude-0/s/787726407747/scratchpad/vto/'
 U = '/root/.claude/uploads/3993f1ec-4a17-5f94-aa91-541efbf17f78/'
-FOTOS = {'pessoa': U + 'f28a8ed8-image.jpg', 'vestido': U + 'f7db235c-image.jpg'}
+import sys
+FOTOS = dict(a.split('=', 1) for a in sys.argv[1:]) or {'pessoa': U + 'f28a8ed8-image.jpg', 'vestido': U + 'f7db235c-image.jpg'}
 
 pose = vision.PoseLandmarker.create_from_options(vision.PoseLandmarkerOptions(
     base_options=mpt.BaseOptions(model_asset_path=D + 'modelos/pose.task'), output_segmentation_masks=True))
@@ -22,11 +23,14 @@ for nome, f in FOTOS.items():
     img = mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
     r = pose.detect(img)
     h, w = bgr.shape[:2]
-    pts = [[l.x * w, l.y * h, l.visibility] for l in r.pose_landmarks[0]]
+    if not r.pose_landmarks:
+        print(nome, 'SEM POSE'); pts = []
+    else:
+        pts = [[l.x * w, l.y * h, l.visibility] for l in r.pose_landmarks[0]]
     json.dump(pts, open(D + f'{nome}_pose.json', 'w'))
     cls = np.squeeze(seg.segment(img).category_mask.numpy_view()).astype(np.uint8)
     np.save(D + f'{nome}_cls.npy', cls)
-    np.save(D + f'{nome}_pessoa.npy', (np.squeeze(r.segmentation_masks[0].numpy_view()) * 255).astype(np.uint8))
+    if r.segmentation_masks: np.save(D + f'{nome}_pessoa.npy', (np.squeeze(r.segmentation_masks[0].numpy_view()) * 255).astype(np.uint8))
     vis = (0.5 * bgr + 0.5 * CORES[cls]).astype(np.uint8)
     for i, (x, y, v) in enumerate(pts):
         if i in (11,12,13,14,15,16,23,24,25,26,27,28):

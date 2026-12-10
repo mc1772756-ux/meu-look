@@ -12,3 +12,8 @@ Os caminhos das fotos estão fixos no começo de cada script. Para rodar com out
 - `render3d.py`: renderiza o modelo 3D com a roupa como textura.
 
 Dependências: `mediapipe scikit-image opencv-python-headless scipy matplotlib`, mais os modelos `pose_landmarker_heavy.task` e `selfie_multiclass_256x256.tflite` em `modelos/`.
+
+## Versão genérica (roupa em manequim ou em modelo)
+- `python3 analisar.py p2=<foto_pessoa> v2=<foto_roupa>`
+- `python3 provar2.py p2 v2 r2`: sem pose na roupa (manequim), os pontos vêm do formato da peça (pontas das alças = ombros, linha mais estreita = cintura). A saia é deformada mantendo o rodado. Braços e mãos ficam na frente; a roupa original vira pele (inpaint) ou fundo.
+- `python3 render3d2.py r2 p2`: modelo 3D do resultado.
