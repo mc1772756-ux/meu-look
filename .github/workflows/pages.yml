@@ -37,6 +37,8 @@ jobs:
           j.expo.experiments={...(j.expo.experiments||{}),baseUrl:'/${{ github.event.repository.name }}'};
           fs.writeFileSync('app.json',JSON.stringify(j,null,2));"
       - run: npx expo export -p web
+      # Manifesto, service worker (offline) e meta tags para instalar como app.
+      - run: node scripts/pwa.js dist /${{ github.event.repository.name }}
       # 404.html devolve o app em qualquer rota; .nojekyll mantém a pasta _expo.
       - run: cp dist/index.html dist/404.html && touch dist/.nojekyll
       - uses: actions/upload-pages-artifact@v3
