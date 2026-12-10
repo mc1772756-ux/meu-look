@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Platform, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Canvas, Image as SkiaImage, type SkImage } from '@shopify/react-native-skia';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
@@ -22,7 +22,8 @@ export default function NovaPeca() {
   const [raio, setRaio] = useState(18);
   // aberta de dentro de uma gaveta: começa nela
   const { grupo: grupoParam } = useLocalSearchParams<{ grupo?: string }>();
-  const [categoria, setCategoria] = useState<Grupo>(ehGrupo(grupoParam) ? grupoParam : 'Parte de cima');
+  const gavetaInicial: Grupo | null = ehGrupo(grupoParam) ? grupoParam : null;
+  const [categoria, setCategoria] = useState<Grupo>(gavetaInicial ?? 'Parte de cima');
   const [tipo, setTipo] = useState<string | undefined>(undefined);
   const [cores, setCores] = useState<string[]>([]);
   const [nome, setNome] = useState('');
@@ -46,9 +47,19 @@ export default function NovaPeca() {
     setImg(bitmapParaImagem({ px: atual.current, w: b.w, h: b.h }));
     const sug = t < 0 ? null : identificarPeca(atual.current, b.w, b.h);
     setSugestao(sug);
-    if (sug && !mexeuNoTipo.current) { setCategoria(sug.grupo); setTipo(sug.tipo); }
-    if (sug && !mexeuNasCores.current && sug.cores.length) setCores(sug.cores);
-  }, []);
+    // aberta de dentro de uma gaveta: só troca de gaveta se a forma não deixa dúvida
+    const aplica = sug && (!gavetaInicial || sug.grupo === gavetaInicial || sug.confianca === 'alta');
+    if (!mexeuNoTipo.current) {
+      setCategoria(aplica ? sug.grupo : gavetaInicial ?? 'Parte de cima');
+      setTipo(aplica ? sug.tipo : undefined);
+    }
+    if (!mexeuNasCores.current) setCores(sug?.cores ?? []);
+  }, [gavetaInicial]);
+
+  // no Android a região "polite" já anuncia; no iOS é preciso pedir
+  useEffect(() => {
+    if (Platform.OS === 'ios' && sugestao) AccessibilityInfo.announceForAccessibility(`Parece ${sugestao.tipo ?? sugestao.grupo}. ${sugestao.motivo}`);
+  }, [sugestao]);
 
   useEffect(() => { if (orig) recortar(orig, tol); }, [orig, tol, recortar]);
 
