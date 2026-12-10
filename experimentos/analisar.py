@@ -19,6 +19,21 @@ for nome, f in FOTOS.items():
     # aumenta a resolução para os modelos (fotos pequenas)
     esc = 1024 / max(bgr.shape[:2])
     bgr = cv2.resize(bgr, None, fx=esc, fy=esc, interpolation=cv2.INTER_CUBIC)
+    # 1ª passada: acha a pessoa/roupa e recorta se estiver pequena na foto
+    im0 = mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+    c0 = np.squeeze(seg.segment(im0).category_mask.numpy_view())
+    ys, xs = np.where(c0 > 0)
+    if len(ys):
+        y0, y1 = np.percentile(ys, [0.5, 99.5]).astype(int); x0, x1 = np.percentile(xs, [0.5, 99.5]).astype(int)
+        hh = y1 - y0
+        if hh < 0.8 * bgr.shape[0]:
+            m = int(0.08 * hh); y0 = max(0, y0 - m); y1 = min(bgr.shape[0], y1 + m)
+            cx = (x0 + x1) // 2; meia_w = max((x1 - x0) // 2 + m, int(0.32 * (y1 - y0)))
+            x0 = max(0, cx - meia_w); x1 = min(bgr.shape[1], cx + meia_w)
+            bgr = bgr[y0:y1, x0:x1]
+            esc = 1024 / max(bgr.shape[:2])
+            bgr = cv2.resize(bgr, None, fx=esc, fy=esc, interpolation=cv2.INTER_LANCZOS4)
+            print(nome, 'recortado', (x0, y0, x1, y1))
     cv2.imwrite(D + f'{nome}.png', bgr)
     img = mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
     r = pose.detect(img)

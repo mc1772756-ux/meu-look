@@ -23,13 +23,36 @@ def extensao(m, y):
 # ---------- roupa: máscara e níveis (ombro, busto, cintura, barra) ----------
 roupa = maior(vc == 4)
 roupa = ndi.binary_fill_holes(roupa) & ~np.isin(vc, (1, 2, 3)) | roupa
+hsv = cv2.cvtColor(V, cv2.COLOR_BGR2HSV).astype(np.float32) / 255
+sat_med = np.median(hsv[..., 1][roupa])
+claro = (hsv[..., 1] < 0.09) & (hsv[..., 2] > 0.68)
+if (claro & roupa).sum() < 0.3 * roupa.sum():  # roupa não é branca: partes brancas são o manequim
+    manequim = claro
+    manequim = cv2.morphologyEx(manequim.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)).astype(bool)
+    roupa &= ~manequim
+    roupa = maior(cv2.morphologyEx(roupa.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)))
+# corta pés/pernas finas do manequim abaixo da saia: linhas muito estreitas na parte de baixo
+ys = np.where(roupa.any(1))[0]; topo, barra = ys.min(), ys.max()
+wl = np.array([roupa[y].sum() for y in range(V.shape[0])])
+for y in range(int(topo + 0.6 * (barra - topo)), barra + 1):
+    if wl[y] < 0.3 * wl[topo:barra].max():
+        roupa[y:] = False; break
 ys = np.where(roupa.any(1))[0]; topo, barra = ys.min(), ys.max()
 cx_v = np.mean(np.where(roupa)[1]); XV = np.mgrid[:V.shape[0], :V.shape[1]][1]
-# alças: ponto mais alto de cada metade
-pts_alca = []
-for lado in (XV < cx_v, XV >= cx_v):
-    yy_, xx_ = np.where(roupa & lado); i = np.argmin(yy_); pts_alca.append([xx_[i], yy_[i]])
-pts_alca = np.array(pts_alca, float)
+# ombros: primeira linha (no terço de cima) com largura >= 80% da maior largura do terço de cima
+larg_ext = [extensao(roupa, y) for y in range(V.shape[0])]
+w_of = lambda y: (larg_ext[y][1] - larg_ext[y][0]) if larg_ext[y] else 0
+terco = range(topo, int(topo + 0.3 * (barra - topo)))
+wmax = max(w_of(y) for y in terco)
+y_omb = next(y for y in terco if w_of(y) >= 0.8 * wmax)
+pts_alca = np.array([[larg_ext[y_omb][0], y_omb], [larg_ext[y_omb][1], y_omb]], float)
+# se a largura vem de alças finas (ex.: vestido de alcinha), usa o ponto mais alto de cada metade
+y_s = y_omb
+if w_of(y_s) and roupa[y_s].sum() / w_of(y_s) < 0.35:  # linha de cima quase vazia = alças
+    pts = []
+    for lado in (XV < cx_v, XV >= cx_v):
+        yy_, xx_ = np.where(roupa & lado); i = np.argmin(yy_); pts.append([xx_[i], yy_[i]])
+    pts_alca = np.array(pts, float)
 ombro_v = pts_alca[:, 1].mean() + 6
 # cintura = linha mais estreita entre 35% e 70% da altura da roupa
 larg = np.array([(lambda e: e[1] - e[0] if e else 1e9)(extensao(roupa, y)) for y in range(V.shape[0])], float)
@@ -51,6 +74,12 @@ cint_mp = min(cint_mp, 0.72 * ombro_mp)  # blusa folgada não é a cintura
 busto_p = (ombro_p + cint_p) / 2; busto_cx_p, busto_mp = meia(busto_p, ombro_mp * 0.85)
 kv = (cint_p - ombro_p) / (cint_v - ombro_v)
 barra_p = cint_p + (barra - cint_v) * kv
+tornoz = pp[[27, 28], 1].mean(); joelho = pp[[25, 26], 1].mean()
+COMP = sys.argv[4] if len(sys.argv) > 4 else None  # coxa | joelho | midi | longo (informado no cadastro)
+alvo = {'coxa': quad_p + 0.45 * (joelho - quad_p), 'joelho': joelho + 0.06 * (tornoz - joelho),
+        'midi': joelho + 0.55 * (tornoz - joelho), 'longo': tornoz - 0.005 * H}.get(COMP)
+if alvo: barra_p = alvo
+print('comprimento', COMP, round(barra_p))
 quad_cx_p = pp[[23, 24], 0].mean()
 
 niv_v = [(pts_alca[:, 0].mean(), ombro_v, ombro_mv), (cx_v, busto_v, busto_mv), (cint_cx_v, cint_v, cint_mv)]
@@ -58,7 +87,7 @@ niv_p = [(pp[[11, 12], 0].mean(), ombro_p, ombro_mp), (busto_cx_p, busto_p, bust
 for fr in (0.33, 0.66, 1.0, 1.15):  # saia: unidade = meia cintura (preserva o rodado)
     niv_v.append((cint_cx_v, cint_v + fr * (barra - cint_v), cint_mv))
     niv_p.append((quad_cx_p, cint_p + fr * (barra_p - cint_p), cint_mp))
-T = (-3.5, -2.2, -1.4, -0.7, 0, 0.7, 1.4, 2.2, 3.5)
+T = (-6, -3.5, -2.2, -1.4, -0.7, 0, 0.7, 1.4, 2.2, 3.5, 6)
 src = np.array([[c + t * m, y] for c, y, m in niv_v for t in T])
 dst = np.array([[c + t * m, y] for c, y, m in niv_p for t in T])
 # acima do ombro: mantém as alças
@@ -72,8 +101,18 @@ a_w = dw(f32(cv2.GaussianBlur(f32(roupa), (3, 3), 0)))
 # ---------- pessoa sem a roupa original ----------
 silh = np.load(D + f'{NP}_pessoa.npy') > 127
 pele_p = np.isin(pc, (2, 3)); cabelo_p = pc == 1
+def perto_segmentos(cadeias, r):
+    m = np.zeros((H, W), np.uint8)
+    for cad in cadeias:
+        for a, b in zip(cad[:-1], cad[1:]):
+            cv2.line(m, tuple(int(v) for v in pp[a]), tuple(int(v) for v in pp[b]), 1, int(r))
+    return m.astype(bool)
+zona_braco = perto_segmentos([(11, 13, 15), (12, 14, 16)], ombro_mp * 0.5)
 roupa_p = ndi.binary_dilation((pc == 4) | (pc == 5) & (YY > ombro_p) & (YY < barra_p), iterations=4) & ~cabelo_p & ~np.isin(pc, (3,))
 roupa_p &= ~(pele_p & ~ndi.binary_dilation(pc == 4, iterations=4))
+# só tira a roupa original onde a peça nova cobre ou perto dela; abaixo da barra e nos braços, a roupa fica
+perto = ndi.binary_dilation(a_w > 0.5, iterations=int(0.06 * H))
+roupa_p &= perto & (YY < barra_p - 4) & ~(zona_braco & ~(a_w > 0.5))
 coberto = a_w > 0.5
 # pele onde a roupa saiu e o vestido não cobre (decote, coxas): inpaint a partir da pele vizinha
 limpa = cv2.inpaint(P, (roupa_p).astype(np.uint8) * 255, 15, cv2.INPAINT_TELEA).astype(np.float32)
@@ -84,12 +123,6 @@ limpa[fora] = fundo[fora]
 def compor(base, cor, alfa): return cor * alfa[..., None] + base * (1 - alfa[..., None])
 
 # braços e mãos (perto dos segmentos ombro-cotovelo-punho-dedos) ficam na frente
-def perto_segmentos(cadeias, r):
-    m = np.zeros((H, W), np.uint8)
-    for cad in cadeias:
-        for a, b in zip(cad[:-1], cad[1:]):
-            cv2.line(m, tuple(int(v) for v in pp[a]), tuple(int(v) for v in pp[b]), 1, int(r))
-    return m.astype(bool)
 r = ombro_mp * 0.55
 bracos = pele_p & perto_segmentos([(11, 13, 15, 19), (15, 17), (15, 21), (12, 14, 16, 20), (16, 18), (16, 22)], r) & (YY > ombro_p + 8)
 frente = cv2.GaussianBlur(f32(bracos | cabelo_p | (pc == 3)), (3, 3), 0)
