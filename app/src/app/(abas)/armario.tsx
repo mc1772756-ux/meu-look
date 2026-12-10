@@ -9,6 +9,7 @@ export default function GuardaRoupa() {
   const [pecas, setPecas] = useState<Peca[]>([]);
   const [grupo, setGrupo] = useState<Grupo | null>(null);
   const [tipo, setTipo] = useState<string | null>(null);
+  const [carregado, setCarregado] = useState(false);
   const { width } = useWindowDimensions();
   const col = width > 700 ? 4 : 3;
   const lado = (Math.min(width, 900) - 16 * 2 - 10 * (col - 1)) / col;
@@ -16,7 +17,7 @@ export default function GuardaRoupa() {
   const ladoGaveta = (Math.min(width, 900) - 16 * 2 - 12 * (colGaveta - 1)) / colGaveta;
   const adicionar = () => router.push(grupo ? { pathname: '/peca/nova', params: { grupo } } : '/peca/nova');
 
-  useFocusEffect(useCallback(() => { listarPecas().then(setPecas); }, []));
+  useFocusEffect(useCallback(() => { listarPecas().then((v) => { setPecas(v); setCarregado(true); }); }, []));
 
   const contagem = contarPorGrupo(pecas);
   const tiposComPeca = grupo ? TIPOS[grupo].filter((t) => pecas.some((p) => p.categoria === grupo && p.tipo === t)) : [];
@@ -119,7 +120,7 @@ export default function GuardaRoupa() {
         {!grupo && (
           <View style={{ paddingHorizontal: 16, marginTop: 18, gap: 12 }}>
             <Secao>Suas gavetas</Secao>
-            {!pecas.length && (
+            {carregado && !pecas.length && (
               <Text style={s.legenda}>
                 Seu guarda-roupa está vazio. Toque numa gaveta para fotografar a primeira peça dela: estique a roupa sobre a cama ou contra uma parede lisa e eu tiro o fundo.
               </Text>
