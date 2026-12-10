@@ -85,9 +85,11 @@ function maiorRegiao(m: Uint8Array, w: number, h: number): Uint8Array {
     while (ini < fim) {
       const p = fila[ini++];
       const x = p % w;
-      for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w]) {
-        if (q >= 0 && q < m.length && m[q] && !rot[q]) { rot[q] = n; fila[fim++] = q; }
-      }
+      // sem criar array por pixel (laço quente em fotos grandes)
+      if (x > 0 && m[p - 1] && !rot[p - 1]) { rot[p - 1] = n; fila[fim++] = p - 1; }
+      if (x < w - 1 && m[p + 1] && !rot[p + 1]) { rot[p + 1] = n; fila[fim++] = p + 1; }
+      if (p >= w && m[p - w] && !rot[p - w]) { rot[p - w] = n; fila[fim++] = p - w; }
+      if (p < m.length - w && m[p + w] && !rot[p + w]) { rot[p + w] = n; fila[fim++] = p + w; }
     }
     if (fim > melhorTam) { melhorTam = fim; melhor = n; }
   }
@@ -199,6 +201,7 @@ function larguraLateral(s: Silhueta, i: number, sentido: number, ref: number): {
 /** Para que lado (no eixo x da imagem) a pessoa está virada numa foto de lado: pés apontam para a frente. */
 export function sentidoDoLado(s: Silhueta, padrao: 1 | -1): 1 | -1 {
   const n = s.niveis.length;
+  if (n < 4) return padrao;
   const meio = (t: Trecho[]) => {
     if (!t.length) return null;
     const a = Math.min(...t.map((x) => x[0])), b = Math.max(...t.map((x) => x[1]));
