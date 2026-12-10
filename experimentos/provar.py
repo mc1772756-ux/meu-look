@@ -5,7 +5,7 @@ import json, numpy as np, cv2
 from scipy import ndimage as ndi
 from skimage.transform import PiecewiseAffineTransform, warp
 
-D = '/tmp/claude-0/s/787726407747/scratchpad/vto/'
+import os; D = os.environ.get('VTO_DIR', '/tmp/vto').rstrip('/') + '/'
 P = cv2.imread(D + 'pessoa.png'); V = cv2.imread(D + 'vestido.png')
 pc, vc = np.load(D + 'pessoa_cls.npy'), np.load(D + 'vestido_cls.npy')
 pp = np.array(json.load(open(D + 'pessoa_pose.json')))[:, :2]

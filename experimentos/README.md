@@ -22,3 +22,10 @@ Dependências: `mediapipe scikit-image opencv-python-headless scipy matplotlib`,
 - `buscar.py <grupo> <termos...>` e `folha.py <grupo>`: buscam fotos e montam uma folha de miniaturas para escolher.
 - `provar2.py <pessoa> <roupa> <saida> <comprimento>`: o comprimento (`coxa|joelho|midi|longo`) é informado, porque a proporção dos manequins varia demais para estimar.
 - Melhorias: recorte automático da pessoa quando ela está pequena na foto; remoção das partes brancas do manequim; roupa original removida só onde a peça nova cobre (calça abaixo da barra e mangas ficam).
+
+## Testes com 10 combinações de fotos reais (dez/2026)
+- Pasta de trabalho: `VTO_DIR` (padrão `/tmp/vto`), com os modelos em `modelos/pose.task` e `modelos/seg.tflite`.
+- `buscar.py` baixa miniaturas de 960px do `upload.wikimedia.org` e espera quando o Wikimedia limita requisições. `buscar_ov.py` faz o mesmo pelo Openverse.
+- `painel.py testes.json painel.jpg` monta o painel pessoa · roupa · resultado.
+- `provar2.py` agora usa a pose da modelo quando a roupa está vestida (ombro/cintura do corpo dela), isola a pessoa detectada em fotos com várias pessoas, corta calça/pernas abaixo do quadril, limita o comprimento (tornozelo, borda da foto, peça cortada) e confere a escala pela largura dos ombros. Para com mensagem clara quando não há pose ou roupa.
+- Limites conhecidos: foto de casal usa a pessoa que a pose detectar (às vezes a errada); peças amarradas na cintura vêm junto; pessoa sentada fica com a roupa original nos braços.

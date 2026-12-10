@@ -1,7 +1,7 @@
 """Renderiza o modelo 2.5D (silhueta inflada) do corpo com o vestido como textura, em 3 ângulos."""
 import numpy as np, cv2, matplotlib
 matplotlib.use('Agg'); import matplotlib.pyplot as plt
-D = '/tmp/claude-0/s/787726407747/scratchpad/vto/'
+import os; D = os.environ.get('VTO_DIR', '/tmp/vto').rstrip('/') + '/'
 import sys; O = sys.argv[1]; NP = sys.argv[2]
 prof = np.load(D + O + '_prof.npy'); img = cv2.cvtColor(cv2.imread(D + O + '_final.png'), cv2.COLOR_BGR2RGB)
 corpo = (np.load(D + NP + '_pessoa.npy') > 127) | (np.load(D + O + '_alfa.npy') > 0.5)

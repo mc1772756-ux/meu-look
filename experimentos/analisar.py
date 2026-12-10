@@ -3,10 +3,9 @@ import sys, json, numpy as np, cv2, mediapipe as mp
 from mediapipe.tasks import python as mpt
 from mediapipe.tasks.python import vision
 
-D = '/tmp/claude-0/s/787726407747/scratchpad/vto/'
-U = '/root/.claude/uploads/3993f1ec-4a17-5f94-aa91-541efbf17f78/'
-import sys
-FOTOS = dict(a.split('=', 1) for a in sys.argv[1:]) or {'pessoa': U + 'f28a8ed8-image.jpg', 'vestido': U + 'f7db235c-image.jpg'}
+import os; D = os.environ.get('VTO_DIR', '/tmp/vto').rstrip('/') + '/'
+FOTOS = dict(a.split('=', 1) for a in sys.argv[1:])
+if not FOTOS: sys.exit('uso: python3 analisar.py nome=foto.jpg [nome2=foto2.jpg ...]')
 
 pose = vision.PoseLandmarker.create_from_options(vision.PoseLandmarkerOptions(
     base_options=mpt.BaseOptions(model_asset_path=D + 'modelos/pose.task'), output_segmentation_masks=True))
