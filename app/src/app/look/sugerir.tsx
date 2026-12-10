@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { adicionarCombinacao, atualizarCombinacao, listarPecas, registrarGosto, type Peca } from '../../lib/armazenamento';
+import { adicionarCombinacao, apagarImagem, atualizarCombinacao, listarPecas, registrarGosto, type Peca } from '../../lib/armazenamento';
 import type { Gosto, Nota } from '../../lib/gosto';
 import { BotoesGosto } from '../../components/BotoesGosto';
 import { fotoDoLook } from '../../components/fotoLook';
@@ -24,6 +24,7 @@ export default function SugerirLooks() {
   const [notas, setNotas] = useState<Record<string, Nota>>({});
   const [comFoto, setComFoto] = useState<Set<string>>(new Set());
   const [erro, setErro] = useState('');
+  const fotoAberta = useRef(false); // evita dois seletores (e duas combinações) com toque duplo
   const { prev, cidade } = usePrevisao();
 
   useFocusEffect(useCallback(() => { listarPecas().then(setTodas); medidasDaUsuaria().then(setCorpo); gostoDaUsuaria().then(setGosto); }, []));
@@ -94,10 +95,13 @@ export default function SugerirLooks() {
             <Botao tipo="texto" icone="camera" titulo={comFoto.has(chave) ? 'Foto guardada: vou sugerir mais looks assim' : 'Usei este look: adicionar foto'}
               desativado={comFoto.has(chave)} testID={`foto-sugestao-${i}`}
               onPress={async () => {
+                if (fotoAberta.current) return;
+                fotoAberta.current = true;
                 setErro('');
+                let foto: Awaited<ReturnType<typeof fotoDoLook>> = null;
                 try {
                   // foto real vale mais que a prova virtual: salva o look com ela (gostei, se ainda não avaliou)
-                  const foto = await fotoDoLook();
+                  foto = await fotoDoLook();
                   if (!foto) return;
                   const nota = notas[chave] ?? 1;
                   if (!(salvos[chave] && await atualizarCombinacao(salvos[chave], { foto, nota }))) {
@@ -106,7 +110,10 @@ export default function SugerirLooks() {
                   }
                   setNotas((x) => ({ ...x, [chave]: nota }));
                   setComFoto((x) => new Set(x).add(chave));
-                } catch (e) { setErro((e as Error).message); }
+                } catch (e) {
+                  if (foto) await apagarImagem(foto.uri); // não deixa a foto órfã
+                  setErro((e as Error).message);
+                } finally { fotoAberta.current = false; }
               }} />
           </Cartao>
         );
