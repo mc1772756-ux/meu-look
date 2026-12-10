@@ -24,6 +24,9 @@ export default function Raiz() {
       }}>
         <Stack.Screen name="(abas)" options={{ headerShown: false }} />
         <Stack.Screen name="peca/nova" options={{ title: 'Nova peça', presentation: 'modal' }} />
+        <Stack.Screen name="peca/[id]" options={{ title: 'Editar peça' }} />
+        <Stack.Screen name="look/montar" options={{ title: 'Montar look' }} />
+        <Stack.Screen name="look/sugerir" options={{ title: 'Sugestões de look' }} />
         <Stack.Screen name="corpo/fotos" options={{ title: 'Fotos para o corpo 3D' }} />
         <Stack.Screen name="corpo/index" options={{ title: 'Meu corpo 3D' }} />
       </Stack>

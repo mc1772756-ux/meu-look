@@ -6,8 +6,11 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { adicionarPeca, salvarImagem } from '../../lib/armazenamento';
 import { CORES, GRUPOS, TIPOS, ehGrupo, type Grupo } from '../../lib/guardaRoupa';
 import { identificarPeca, type Sugestao } from '../../lib/identificar';
+import { TAMANHO_MB, baixado, baixar, reconhecer, suportado, type Palpite } from '../../lib/reconhecer';
 import { aparar, removerFundo, suavizarBorda } from '../../lib/recorte';
 import { abrirReduzida, bitmapParaImagem, lerPixels, paraPng, pincel, type Bitmap } from '../../lib/imagem';
+import { CamposTamanho, lerMedidasPeca } from '../../components/CamposTamanho';
+import { tamanhoValido } from '../../lib/caimento';
 import { Aviso, Botao, BotaoIcone, Cartao, Chip, Icone, Secao, Vazio, cor, fonte, pegarImagem, s } from '../../components/ui';
 
 const LADO_MAX = 1024;
@@ -27,12 +30,21 @@ export default function NovaPeca() {
   const [tipo, setTipo] = useState<string | undefined>(undefined);
   const [cores, setCores] = useState<string[]>([]);
   const [nome, setNome] = useState('');
+  const [tamanho, setTamanho] = useState<string | undefined>();
+  const [medidasPeca, setMedidasPeca] = useState<Record<string, string>>({});
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
   const quadro = useRef<number | null>(null);
   // sugestão automática pela silhueta; não passa por cima do que a pessoa escolheu
   const [sugestao, setSugestao] = useState<Sugestao | null>(null);
   const mexeuNoTipo = useRef(false), mexeuNasCores = useRef(false);
+  // reconhecimento por IA no aparelho (só na web): manda no tipo quando está ligado
+  const [ia, setIa] = useState<'indisponivel' | 'desligada' | 'baixando' | 'pronta' | 'erro'>('indisponivel');
+  const [progresso, setProgresso] = useState(0);
+  const [palpite, setPalpite] = useState<Palpite | null>(null);
+  const [analisando, setAnalisando] = useState(false);
+  const [falhaIa, setFalhaIa] = useState(false);
+  const palpiteRef = useRef<Palpite | null>(null);
 
   const redesenhar = useCallback(() => {
     if (quadro.current != null || !orig) return;
@@ -49,7 +61,7 @@ export default function NovaPeca() {
     setSugestao(sug);
     // aberta de dentro de uma gaveta: só troca de gaveta se a forma não deixa dúvida
     const aplica = sug && (!gavetaInicial || sug.grupo === gavetaInicial || sug.confianca === 'alta');
-    if (!mexeuNoTipo.current) {
+    if (!mexeuNoTipo.current && !palpiteRef.current) {
       setCategoria(aplica ? sug.grupo : gavetaInicial ?? 'Parte de cima');
       setTipo(aplica ? sug.tipo : undefined);
     }
@@ -60,6 +72,44 @@ export default function NovaPeca() {
   useEffect(() => {
     if (Platform.OS === 'ios' && sugestao) AccessibilityInfo.announceForAccessibility(`Parece ${sugestao.tipo ?? sugestao.grupo}. ${sugestao.motivo}`);
   }, [sugestao]);
+
+  useEffect(() => {
+    if (!suportado()) return;
+    let vivo = true;
+    baixado().then((b) => { if (vivo) setIa(b ? 'pronta' : 'desligada'); }).catch(() => { if (vivo) setIa('desligada'); });
+    return () => { vivo = false; };
+  }, []);
+
+  // foto nova com a IA pronta: reconhece a foto original (antes do recorte)
+  useEffect(() => {
+    palpiteRef.current = null; setPalpite(null); setFalhaIa(false); setAnalisando(false);
+    if (!orig || ia !== 'pronta') return;
+    let vivo = true;
+    setAnalisando(true);
+    reconhecer(orig)
+      .then((p) => {
+        if (!vivo || !p) return;
+        palpiteRef.current = p; setPalpite(p);
+        // aberta de dentro de uma gaveta: só troca de gaveta se a IA tiver certeza
+        if (!mexeuNoTipo.current && (!gavetaInicial || p.grupo === gavetaInicial || p.confianca === 'alta')) {
+          setCategoria(p.grupo); setTipo(p.tipo);
+        }
+      })
+      // sem a IA, fica a sugestão pela silhueta
+      .catch(() => { if (vivo) setFalhaIa(true); })
+      .finally(() => { if (vivo) setAnalisando(false); });
+    return () => { vivo = false; setAnalisando(false); };
+  }, [orig, ia, gavetaInicial]);
+
+  async function ligarIa() {
+    setIa('baixando'); setProgresso(0);
+    try {
+      await baixar(setProgresso);
+      setIa('pronta');
+    } catch {
+      setIa('erro');
+    }
+  }
 
   useEffect(() => { if (orig) recortar(orig, tol); }, [orig, tol, recortar]);
 
@@ -103,7 +153,8 @@ export default function NovaPeca() {
       const r = aparar(atual.current, orig.w, orig.h);
       if (!r) { setErro('A peça ficou vazia. Diminua a tolerância ou use “Restaurar”.'); return; }
       const uri = await salvarImagem(paraPng(bitmapParaImagem(r)));
-      await adicionarPeca({ uri, categoria, tipo, cores: cores.length ? cores : undefined, nome: nome.trim() || undefined, w: r.w, h: r.h });
+      await adicionarPeca({ uri, categoria, tipo, cores: cores.length ? cores : undefined, nome: nome.trim() || undefined, w: r.w, h: r.h,
+        tamanho: tamanhoValido(categoria, tamanho), medidas: categoria === 'Calçados' || categoria === 'Acessórios' ? undefined : lerMedidasPeca(medidasPeca) });
       router.back();
     } catch (e) {
       setErro((e as Error).message);
@@ -164,18 +215,47 @@ export default function NovaPeca() {
 
       <Cartao style={{ gap: 6 }}>
         <View accessibilityLiveRegion="polite" testID="sugestao-tipo" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Icone nome={sugestao ? 'brilho' : 'alerta'} tamanho={20} cor={cor.amora} />
+          {analisando ? <ActivityIndicator color={cor.amora} /> : <Icone nome={palpite || sugestao ? 'brilho' : 'alerta'} tamanho={20} cor={cor.amora} />}
           <Text style={[s.corpo, { fontFamily: fonte.medio, flex: 1 }]}>
-            {sugestao
-              ? `Parece ${sugestao.tipo ? `${artigo(sugestao.tipo)} ${sugestao.tipo.toLowerCase()}` : 'ser'} · gaveta ${sugestao.grupo}`
-              : tol < 0 ? 'Com o recorte desligado não consigo identificar a peça.' : 'Não consegui identificar o tipo pela foto.'}
+            {analisando ? 'Reconhecendo a peça…'
+              : palpite ? `Parece ${artigo(palpite.tipo)} ${palpite.tipo.toLowerCase()} · gaveta ${palpite.grupo}`
+              : sugestao
+                ? `Parece ${sugestao.tipo ? `${artigo(sugestao.tipo)} ${sugestao.tipo.toLowerCase()}` : 'ser'} · gaveta ${sugestao.grupo}`
+                : tol < 0 ? 'Com o recorte desligado não consigo identificar a peça.' : 'Não consegui identificar o tipo pela foto.'}
           </Text>
         </View>
-        <Text style={s.legenda}>
-          {sugestao
-            ? `${sugestao.motivo} Se não for, toque na gaveta e no tipo certos abaixo.`
-            : 'Escolha a gaveta e o tipo abaixo. Foto de frente, com a peça esticada, ajuda.'}
-        </Text>
+        {palpite && !analisando ? (
+          <>
+            <Text style={s.legenda}>Reconhecido no aparelho, sem enviar a foto. Se não for, toque no certo:</Text>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              {palpite.alternativas.map((a) => (
+                <Chip key={a.tipo} titulo={a.tipo} ativo={tipo === a.tipo}
+                  onPress={() => { mexeuNoTipo.current = true; setCategoria(a.grupo); setTipo(a.tipo); }} />
+              ))}
+            </View>
+          </>
+        ) : !analisando && (
+          <Text style={s.legenda}>
+            {sugestao
+              ? `${sugestao.motivo} Se não for, toque na gaveta e no tipo certos abaixo.`
+              : 'Escolha a gaveta e o tipo abaixo. Foto de frente, com a peça esticada, ajuda.'}
+          </Text>
+        )}
+        {(ia === 'desligada' || ia === 'erro') && (
+          <View style={{ gap: 6, marginTop: 4 }}>
+            <Text style={s.legenda}>
+              Quer mais acerto? O reconhecimento por IA roda no próprio aparelho, sem enviar fotos, e depois funciona sem internet.
+              Baixa cerca de {TAMANHO_MB} MB uma vez (prefira o Wi-Fi).
+            </Text>
+            <Aviso tipo="erro" texto={ia === 'erro' ? 'Não consegui baixar. Confira a internet e tente de novo.' : ''} />
+            <Botao tipo="secundario" icone="brilho" titulo={ia === 'erro' ? 'Tentar de novo' : 'Ligar reconhecimento por IA'}
+              onPress={ligarIa} testID="ligar-ia" />
+          </View>
+        )}
+        {falhaIa && <Aviso tipo="erro" texto="A IA não rodou nesta foto. Usei a sugestão pela silhueta." />}
+        {ia === 'baixando' && (
+          <Text style={s.legenda} accessibilityLiveRegion="polite">Baixando a IA… {Math.round(progresso * 100)}%</Text>
+        )}
       </Cartao>
 
       <View style={{ gap: 8 }}>
@@ -199,6 +279,7 @@ export default function NovaPeca() {
             onPress={() => { mexeuNasCores.current = true; setCores((v) => (v.includes(c.nome) ? v.filter((x) => x !== c.nome) : [...v, c.nome])); }} />)}
         </View>
       </View>
+      <CamposTamanho grupo={categoria} tamanho={tamanho} setTamanho={setTamanho} medidas={medidasPeca} setMedidas={setMedidasPeca} />
       <TextInput placeholder="Nome (opcional), ex.: vestido floral" placeholderTextColor={cor.suave}
         value={nome} onChangeText={setNome} maxLength={40}
         accessibilityLabel="Nome da peça (opcional)" style={s.campo} />
