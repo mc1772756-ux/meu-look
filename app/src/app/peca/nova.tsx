@@ -3,7 +3,8 @@ import { ActivityIndicator, ScrollView, Text, TextInput, View, useWindowDimensio
 import { router } from 'expo-router';
 import { Canvas, Image as SkiaImage, type SkImage } from '@shopify/react-native-skia';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import { CATEGORIAS, adicionarPeca, salvarImagem, type Categoria } from '../../lib/armazenamento';
+import { adicionarPeca, salvarImagem } from '../../lib/armazenamento';
+import { CORES, EMOJI, GRUPOS, TIPOS, type Grupo } from '../../lib/guardaRoupa';
 import { aparar, removerFundo, suavizarBorda } from '../../lib/recorte';
 import { abrirReduzida, bitmapParaImagem, lerPixels, paraPng, pincel, type Bitmap } from '../../lib/imagem';
 import { Botao, Chip, cor, pegarImagem, s } from '../../components/ui';
@@ -18,7 +19,9 @@ export default function NovaPeca() {
   const [tol, setTol] = useState(18);
   const [modo, setModo] = useState<'apagar' | 'restaurar'>('apagar');
   const [raio, setRaio] = useState(18);
-  const [categoria, setCategoria] = useState<Categoria>('Vestido');
+  const [categoria, setCategoria] = useState<Grupo>('Parte de cima');
+  const [tipo, setTipo] = useState<string | undefined>(undefined);
+  const [cores, setCores] = useState<string[]>([]);
   const [nome, setNome] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
@@ -78,7 +81,7 @@ export default function NovaPeca() {
       const r = aparar(atual.current, orig.w, orig.h);
       if (!r) { setErro('A peça ficou vazia. Diminua a tolerância ou use “Restaurar”.'); return; }
       const uri = await salvarImagem(paraPng(bitmapParaImagem(r)));
-      await adicionarPeca({ uri, categoria, nome: nome.trim() || undefined, w: r.w, h: r.h });
+      await adicionarPeca({ uri, categoria, tipo, cores: cores.length ? cores : undefined, nome: nome.trim() || undefined, w: r.w, h: r.h });
       router.back();
     } catch (e) {
       setErro((e as Error).message);
@@ -140,9 +143,24 @@ export default function NovaPeca() {
       </View>
 
       <View style={{ gap: 8 }}>
-        <Text style={s.titulo}>Categoria</Text>
+        <Text style={s.titulo}>Grupo</Text>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          {CATEGORIAS.map((c) => <Chip key={c} titulo={c} ativo={categoria === c} onPress={() => setCategoria(c)} />)}
+          {GRUPOS.map((c) => <Chip key={c} titulo={`${EMOJI[c]} ${c}`} ativo={categoria === c}
+            onPress={() => { setCategoria(c); setTipo(undefined); }} />)}
+        </View>
+      </View>
+      <View style={{ gap: 8 }}>
+        <Text style={s.titulo}>Tipo</Text>
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          {TIPOS[categoria].map((t) => <Chip key={t} titulo={t} ativo={tipo === t}
+            onPress={() => setTipo((x) => (x === t ? undefined : t))} />)}
+        </View>
+      </View>
+      <View style={{ gap: 8 }}>
+        <Text style={s.titulo}>Cor (pode marcar mais de uma)</Text>
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          {CORES.map((c) => <Chip key={c.nome} titulo={c.nome} ativo={cores.includes(c.nome)}
+            onPress={() => setCores((v) => (v.includes(c.nome) ? v.filter((x) => x !== c.nome) : [...v, c.nome]))} />)}
         </View>
       </View>
       <TextInput placeholder="Nome (opcional), ex.: vestido floral" placeholderTextColor={cor.suave}
@@ -150,7 +168,7 @@ export default function NovaPeca() {
         style={{ backgroundColor: '#fff', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: cor.linha, color: cor.texto }} />
 
       {!!erro && <Text style={{ color: '#B3261E' }}>{erro}</Text>}
-      <Botao titulo={ocupado ? 'Salvando…' : 'Salvar no armário'} onPress={salvar} desativado={ocupado} testID="salvar-peca" />
+      <Botao titulo={ocupado ? 'Salvando…' : 'Salvar no guarda-roupa'} onPress={salvar} desativado={ocupado} testID="salvar-peca" />
       <Botao tipo="texto" titulo="Trocar foto" onPress={() => { setOrig(null); setImg(null); }} />
     </ScrollView>
   );

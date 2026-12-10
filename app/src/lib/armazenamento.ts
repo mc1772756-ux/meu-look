@@ -1,15 +1,23 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { novoId } from './camadas';
+import { GRUPOS, normalizarClassificacao, type Grupo } from './guardaRoupa';
 
-export const CATEGORIAS = ['Parte de cima', 'Parte de baixo', 'Vestido', 'Calçado', 'Acessório'] as const;
-export type Categoria = (typeof CATEGORIAS)[number];
+/** Grupos do guarda-roupa (nome mantido por compatibilidade). */
+export const CATEGORIAS = GRUPOS;
+export type Categoria = Grupo;
 
-export type Peca = { id: string; uri: string; categoria: Categoria; nome?: string; w: number; h: number; criadaEm: number };
+export type Peca = {
+  id: string; uri: string; categoria: Categoria; tipo?: string; cores?: string[];
+  nome?: string; w: number; h: number; criadaEm: number;
+};
 export type FotoUsuaria = { id: string; uri: string; w: number; h: number; criadaEm: number };
 export type Look = { id: string; uri: string; pecas: string[]; criadoEm: number };
 
-const CHAVES = { pecas: 'provador:pecas', fotos: 'provador:fotos', looks: 'provador:looks', fotoAtual: 'provador:fotoAtual' };
+const CHAVES = {
+  pecas: 'provador:pecas', fotos: 'provador:fotos', looks: 'provador:looks', fotoAtual: 'provador:fotoAtual',
+  perfil: 'provador:perfil', corpo: 'provador:corpo',
+};
 
 async function ler<T>(chave: string): Promise<T[]> {
   try {
@@ -21,6 +29,16 @@ async function ler<T>(chave: string): Promise<T[]> {
   }
 }
 const gravar = (chave: string, v: unknown) => AsyncStorage.setItem(chave, JSON.stringify(v));
+
+async function lerObjeto<T>(chave: string): Promise<T | null> {
+  try {
+    const s = await AsyncStorage.getItem(chave);
+    const v = s ? JSON.parse(s) : null;
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Grava PNG/JPEG (base64) e devolve uma uri utilizável em <Image>/Skia. */
 export async function salvarImagem(base64: string, tipo: 'png' | 'jpeg' = 'png'): Promise<string> {
@@ -43,7 +61,13 @@ export async function apagarImagem(uri: string): Promise<void> {
 }
 
 // Peças
-export const listarPecas = () => ler<Peca>(CHAVES.pecas);
+/** Lista as peças; as da versão antiga (5 categorias) são convertidas para grupo + tipo. */
+export async function listarPecas(): Promise<Peca[]> {
+  return (await ler<Peca>(CHAVES.pecas)).map((p) => {
+    const { grupo, tipo } = normalizarClassificacao(p.categoria, p.tipo);
+    return { ...p, categoria: grupo, tipo };
+  });
+}
 export async function adicionarPeca(p: Omit<Peca, 'id' | 'criadaEm'>): Promise<Peca> {
   const nova: Peca = { ...p, id: novoId('p'), criadaEm: Date.now() };
   await gravar(CHAVES.pecas, [...(await listarPecas()), nova]);
@@ -89,4 +113,23 @@ export async function apagarLook(id: string): Promise<void> {
   const alvo = todos.find((l) => l.id === id);
   await gravar(CHAVES.looks, todos.filter((l) => l.id !== id));
   if (alvo) await apagarImagem(alvo.uri);
+}
+
+// Perfil
+export type Perfil = { peso?: number; altura?: number; cidade?: string; biotipo?: string };
+export const lerPerfil = async (): Promise<Perfil> => (await lerObjeto<Perfil>(CHAVES.perfil)) ?? {};
+export const salvarPerfil = (p: Perfil) => gravar(CHAVES.perfil, p);
+
+// Corpo 3D (o tipo vem de corpo.ts; aqui só é gravado)
+export type CorpoSalvo = { criadoEm: number; alturaCm: number; fotos: string[]; dados: unknown };
+export const lerCorpo = () => lerObjeto<CorpoSalvo>(CHAVES.corpo);
+export async function salvarCorpo(c: CorpoSalvo): Promise<void> {
+  const antigo = await lerCorpo();
+  await gravar(CHAVES.corpo, c);
+  for (const u of antigo?.fotos ?? []) if (!c.fotos.includes(u)) await apagarImagem(u);
+}
+export async function apagarCorpo(): Promise<void> {
+  const antigo = await lerCorpo();
+  await AsyncStorage.removeItem(CHAVES.corpo);
+  for (const u of antigo?.fotos ?? []) await apagarImagem(u);
 }

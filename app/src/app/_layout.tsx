@@ -13,6 +13,8 @@ export default function Raiz() {
       }}>
         <Stack.Screen name="(abas)" options={{ headerShown: false }} />
         <Stack.Screen name="peca/nova" options={{ title: 'Nova peça', presentation: 'modal' }} />
+        <Stack.Screen name="corpo/fotos" options={{ title: 'Fotos para o corpo 3D' }} />
+        <Stack.Screen name="corpo/index" options={{ title: 'Meu corpo 3D' }} />
       </Stack>
     </GestureHandlerRootView>
   );

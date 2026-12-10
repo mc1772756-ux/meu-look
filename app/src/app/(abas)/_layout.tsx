@@ -15,8 +15,9 @@ export default function Abas() {
       sceneStyle: { backgroundColor: cor.fundo },
     }}>
       <Tabs.Screen name="index" options={{ title: 'Provador', tabBarIcon: icone('🪞') }} />
-      <Tabs.Screen name="armario" options={{ title: 'Armário', tabBarIcon: icone('👗') }} />
+      <Tabs.Screen name="armario" options={{ title: 'Guarda-roupa', tabBarIcon: icone('👗') }} />
       <Tabs.Screen name="looks" options={{ title: 'Looks', tabBarIcon: icone('✨') }} />
+      <Tabs.Screen name="perfil" options={{ title: 'Perfil', tabBarIcon: icone('🙋‍♀️') }} />
     </Tabs>
   );
 }

@@ -10,6 +10,7 @@ import {
 } from '../../lib/camadas';
 import { abrirReduzida, comporLook, larguraBase, paraJpeg, paraPng } from '../../lib/imagem';
 import { compartilhar } from '../../lib/compartilhar';
+import { posicaoNoProvador } from '../../lib/guardaRoupa';
 import { PecaNoPalco } from '../../components/PecaNoPalco';
 import { Botao, Vazio, cor, pegarImagem, s } from '../../components/ui';
 
@@ -57,11 +58,8 @@ export default function Provador() {
   }
 
   function vestir(p: Peca) {
-    // altura da peça (fração da foto) e centro vertical, por categoria
-    const [alt, cy] = ({
-      'Parte de cima': [0.3, 0.36], 'Parte de baixo': [0.45, 0.66], Vestido: [0.68, 0.56],
-      'Calçado': [0.07, 0.95], 'Acessório': [0.12, 0.22],
-    } as const)[p.categoria];
+    // altura da peça (fração da foto) e centro vertical, pelo grupo e tipo
+    const [alt, cy] = posicaoNoProvador(p.categoria, p.tipo);
     const escala = (alt * ph) / (larguraBase(pw) * (p.h / p.w));
     const nova = adicionar(camadas, p.id, pw / 2, ph * cy, escala);
     setCamadas(nova); setSel(nova[nova.length - 1].id);
@@ -134,11 +132,11 @@ export default function Provador() {
           </Text>
         )}
 
-        <Text style={s.titulo}>Seu armário</Text>
+        <Text style={s.titulo}>Seu guarda-roupa</Text>
         {pecas.length ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
             {pecas.map((p) => (
-              <Pressable key={p.id} testID={`vestir-${p.id}`} accessibilityLabel={`Vestir ${p.nome || p.categoria}`}
+              <Pressable key={p.id} testID={`vestir-${p.id}`} accessibilityLabel={`Vestir ${p.nome || p.tipo || p.categoria}`}
                 onPress={() => vestir(p)}
                 style={{ width: 78, height: 96, backgroundColor: '#fff', borderRadius: 14, padding: 6, borderWidth: 1, borderColor: cor.linha }}>
                 <Image source={{ uri: p.uri }} style={{ flex: 1 }} resizeMode="contain" />
