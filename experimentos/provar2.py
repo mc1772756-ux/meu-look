@@ -17,7 +17,7 @@ if (vc == 4).sum() < 0.01 * vc.size: sys.exit(f'ERRO: roupa não encontrada na f
 pv = np.array(json.load(open(D + f'{NV}_pose.json'))) if os.path.exists(D + f'{NV}_pose.json') else np.zeros((0, 3))
 modelo = len(pv) >= 33 and pv[[11, 12, 23, 24], 2].min() > 0.5
 pes_v = np.load(D + f'{NV}_pessoa.npy') > 127 if os.path.exists(D + f'{NV}_pessoa.npy') else None
-pes_p = np.load(D + f'{NP}_pessoa.npy') > 127
+pes_p = np.load(D + f'{NP}_pessoa.npy') > 127 if os.path.exists(D + f'{NP}_pessoa.npy') else np.ones(pc.shape, bool)
 H, W = P.shape[:2]; f32 = lambda m: m.astype(np.float32)
 YY, XX = np.mgrid[:H, :W]
 
@@ -45,6 +45,7 @@ if (claro & roupa).sum() < 0.3 * roupa.sum():  # roupa não é branca: partes br
     roupa &= ~manequim
     roupa = maior(cv2.morphologyEx(roupa.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)))
 # corta pés/pernas finas do manequim abaixo da saia: linhas muito estreitas na parte de baixo
+if not roupa.any(): sys.exit(f'ERRO: roupa não isolada na foto da roupa ({NV})')
 ys = np.where(roupa.any(1))[0]; topo, barra = ys.min(), ys.max()
 wl = np.array([roupa[y].sum() for y in range(V.shape[0])])
 for y in range(int(topo + 0.6 * (barra - topo)), barra + 1):
@@ -59,6 +60,7 @@ if modelo:
         if lin[:mx - dx].any() and lin[mx + dx:].any() and not lin[mx - dx:mx + dx].any():
             roupa[y:] = False; break
     roupa = maior(roupa)
+if not roupa.any(): sys.exit(f'ERRO: roupa não isolada na foto da roupa ({NV})')
 ys = np.where(roupa.any(1))[0]; topo, barra = ys.min(), ys.max()
 cx_v = np.mean(np.where(roupa)[1]); XV = np.mgrid[:V.shape[0], :V.shape[1]][1]
 # ombros: primeira linha (no terço de cima) com largura >= 80% da maior largura do terço de cima
@@ -120,13 +122,15 @@ if not modelo and not 0.6 < kv / kv_ombro < 1.6:
 barra_p = cint_p + (barra - cint_v) * kv
 tornoz = pp[[27, 28], 1].mean(); joelho = pp[[25, 26], 1].mean()
 COMP = sys.argv[4] if len(sys.argv) > 4 else None  # coxa | joelho | midi | longo (informado no cadastro)
+if COMP not in (None, 'coxa', 'joelho', 'midi', 'longo'): sys.exit(f'ERRO: comprimento inválido: {COMP} (use coxa, joelho, midi ou longo)')
 alvo = {'coxa': quad_p + 0.45 * (joelho - quad_p), 'joelho': joelho + 0.06 * (tornoz - joelho),
         'midi': joelho + 0.55 * (tornoz - joelho), 'longo': tornoz - 0.005 * H}.get(COMP)
 if alvo: barra_p = alvo
 elif barra >= V.shape[0] - 3:  # peça cortada pela borda da foto: barra real desconhecida, usa altura de casaco
     barra_p = min(barra_p, quad_p + 0.3 * (quad_p - ombro_p))
 # a barra nunca passa do tornozelo (ou do fim da foto) e fica pelo menos um pouco abaixo da cintura
-barra_p = float(np.clip(barra_p, cint_p + 0.2 * (quad_p - ombro_p), min(tornoz, H * 1.05) if vis[[27, 28]].min() > 0.5 else H * 1.05))
+lim_cima = min(tornoz, H * 1.05) if vis[[27, 28]].min() > 0.5 else H * 1.05
+barra_p = float(max(cint_p + 0.2 * (quad_p - ombro_p), min(barra_p, lim_cima)))
 print('comprimento', COMP, round(barra_p))
 quad_cx_p = pp[[23, 24], 0].mean()
 
@@ -193,7 +197,7 @@ somb *= 1 - 0.3 * np.clip(cab * 1.5, 0, 1) * (1 - frente)
 
 # cor: aproxima o balanço de branco do fundo da roupa ao da foto da pessoa
 labP = cv2.cvtColor(P, cv2.COLOR_BGR2LAB).astype(np.float32); labV = cv2.cvtColor(V, cv2.COLOR_BGR2LAB).astype(np.float32)
-desvio = labP[pc == 0][:, 1:].mean(0) - labV[vc == 0][:, 1:].mean(0)
+desvio = labP[pc == 0][:, 1:].mean(0) - labV[vc == 0][:, 1:].mean(0) if min((pc == 0).sum(), (vc == 0).sum()) > 100 else np.zeros(2)
 lab = cv2.cvtColor(np.clip(rgb_w, 0, 255).astype(np.uint8), cv2.COLOR_BGR2LAB).astype(np.float32)
 lab[..., 1:] += desvio * 0.5
 cor = cv2.cvtColor(np.clip(lab, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR).astype(np.float32) * somb[..., None]

@@ -13,7 +13,9 @@ def buscar(termo, n=int(os.environ.get('N', 24))):
              'gsrlimit': n, 'prop': 'imageinfo', 'iiprop': 'url|size|extmetadata', 'iiurlwidth': 700})
     out = []
     for p in (r.get('query', {}).get('pages', {}) or {}).values():
-        ii = p['imageinfo'][0]; lic = ii.get('extmetadata', {}).get('LicenseShortName', {}).get('value', '?')
+        ii = (p.get('imageinfo') or [None])[0]
+        if not ii: continue
+        lic = ii.get('extmetadata', {}).get('LicenseShortName', {}).get('value', '?')
         if ii['height'] > ii['width'] * 1.1 and ii.get('size', 0) < 8e6:
             # miniatura em tamanho padrão (960px) no upload.wikimedia.org, como pede a política do Wikimedia
             u = ii['url'].split('?')[0]; nome = u.rsplit('/', 1)[1]

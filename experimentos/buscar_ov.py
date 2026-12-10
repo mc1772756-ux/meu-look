@@ -13,7 +13,8 @@ def pegar(url, tentativas=6):
             return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60).read()
         except urllib.error.HTTPError as e:
             if e.code not in (429, 500, 502, 503, 504): raise
-            espera = int(e.headers.get('Retry-After') or 30 * (i + 1))
+            try: espera = int(e.headers.get('Retry-After'))
+            except (TypeError, ValueError): espera = 30 * (i + 1)
             print('limite de requisições, esperando', espera, 's'); time.sleep(min(espera, 180))
     raise RuntimeError('limite de requisições persistente')
 

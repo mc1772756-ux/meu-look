@@ -4,6 +4,8 @@ from mediapipe.tasks import python as mpt
 from mediapipe.tasks.python import vision
 
 import os; D = os.environ.get('VTO_DIR', '/tmp/vto').rstrip('/') + '/'
+for a in sys.argv[1:]:
+    if '=' not in a: sys.exit(f'argumento inválido: {a} (use nome=foto.jpg)')
 FOTOS = dict(a.split('=', 1) for a in sys.argv[1:])
 if not FOTOS: sys.exit('uso: python3 analisar.py nome=foto.jpg [nome2=foto2.jpg ...]')
 

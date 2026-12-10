@@ -16,7 +16,7 @@ for i, t in enumerate(testes):
         try:
             im = Image.open(D + arq).convert('RGB'); im.thumbnail((W - 6, H - 6))
             fol.paste(im, (j * W + 3, y + TOPO))
-        except FileNotFoundError:
+        except OSError:  # inclui arquivo ausente e imagem corrompida
             d.text((j * W + 10, y + TOPO + 10), 'sem imagem (falhou)', fill='red')
 fol.save(saida, quality=88)
 print(saida, fol.size)
