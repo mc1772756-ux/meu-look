@@ -14,6 +14,9 @@ test('valida peso e altura', () => {
   expect(validarPerfil({ peso: 10 }).peso).toBeDefined();
   expect(validarPerfil({ altura: 300 }).altura).toBeDefined();
   expect(validarPerfil({})).toEqual({});
+  expect(validarPerfil({ idade: 34 })).toEqual({});
+  expect(validarPerfil({ idade: 8 }).idade).toBeDefined();
+  expect(validarPerfil({ idade: 30.5 }).idade).toBeDefined();
 });
 
 test('sugere biotipo pelas medidas', () => {

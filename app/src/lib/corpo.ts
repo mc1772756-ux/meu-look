@@ -185,7 +185,7 @@ export type Elipse = { cx: number; cz: number; rx: number; rz: number }; // cm
 /** y em cm a partir do chão; 1 elipse (tronco) ou 2 (pernas). `fita`: perímetro medido com fotos de 3+ ângulos. */
 export type Anel = { y: number; e: Elipse[]; fita?: number };
 /** `bracos`: até dois tubos (esquerdo e direito), anéis de cima para baixo. Corpos salvos antes não têm. */
-export type Corpo = { alturaCm: number; aneis: Anel[]; bracos?: Anel[][] };
+export type Corpo = { alturaCm: number; aneis: Anel[]; bracos?: Anel[][]; /** fator na profundidade pelo peso (1 = nada) */ ajustePeso?: number };
 
 type Largura = { modo: 1 | 2; c: number[]; r: number[] }; // centros e raios em px relativos ao centro
 
@@ -444,7 +444,7 @@ function larguraSemBracos(s: Silhueta, i: number): number | null {
  * A largura de frente não passa de 10% acima da malha; onde o braço encosta no tronco vale a da malha,
  * que já descontou o braço e cada diagonal é limitada pela caixa frente × lado.
  */
-function medirFitas(aneis: Anel[], fotos: FotoExtra[], A: number, n: number, encostado: Set<Anel>) {
+function medirFitas(aneis: Anel[], fotos: FotoExtra[], A: number, n: number, encostado: Set<Anel>, fatorZ = 1) {
   const passo = A / n;
   const porDir = new Map<number, Map<number, number[]>>(); // direção (0–179) → nível → larguras (cm)
   for (const x of fotos) {
@@ -465,7 +465,7 @@ function medirFitas(aneis: Anel[], fotos: FotoExtra[], A: number, n: number, enc
     const x0 = Math.min(...a.e.map((e) => e.cx - e.rx)), x1 = Math.max(...a.e.map((e) => e.cx + e.rx));
     const mx = x1 - x0, mz = 2 * Math.max(...a.e.map((e) => e.rz));
     const bruta = (d: number) => { const v = porDir.get(d)?.get(i); return v?.length ? media(v) : null; };
-    const wx = encostado.has(a) ? mx : Math.min(bruta(0) ?? mx, mx * 1.1), wz = Math.min(bruta(90) ?? mz, mz * 1.1);
+    const wx = encostado.has(a) ? mx : Math.min(bruta(0) ?? mx, mx * 1.1), wz = Math.min((bruta(90) ?? mz) * fatorZ, mz * 1.1);
     const ws = [wx, wz];
     for (const [d, m] of porDir) {
       if (d % 90 === 0) continue;
@@ -482,7 +482,10 @@ function medirFitas(aneis: Anel[], fotos: FotoExtra[], A: number, n: number, enc
   com.forEach((a, k) => { a.fita = v[k]; });
 }
 
-export function montarCorpo(s: Record<Pose, Silhueta>, alturaCm: number, extras: FotoExtra[] = []): Corpo {
+/** `extras`: diagonais e repetições. `perfil`: peso (kg) e idade ajustam a profundidade quando só há 4 fotos. */
+export function montarCorpo(
+  s: Record<Pose, Silhueta>, alturaCm: number, extras: FotoExtra[] = [], perfil: { peso?: number; idade?: number } = {},
+): Corpo {
   const n = s.frente.niveis.length;
   const esc = (p: Pose) => alturaCm / (s[p].base - s[p].topo + 1);
   const kF = esc('frente'), kC = esc('costas'), kD = esc('direita'), kE = esc('esquerda');
@@ -555,14 +558,58 @@ export function montarCorpo(s: Record<Pose, Silhueta>, alturaCm: number, extras:
     }
   }
   if (po.yP != null) cabecaSuave(aneis, alturaCm, po.yP, po.yOmbro);
-  medirFitas(aneis, [...POSES.map((p) => ({ pose: p, sil: s[p] })), ...extras], alturaCm, n, encostado);
+  const temDiagonais = extras.some((x) => ANGULOS[x.pose] % 90 !== 0);
+  const ajustePeso = ajustarPeloPeso({ alturaCm, aneis, bracos }, perfil.peso, perfil.idade, temDiagonais);
+  medirFitas(aneis, [...POSES.map((p) => ({ pose: p, sil: s[p] })), ...extras], alturaCm, n, encostado, ajustePeso);
 
   // centraliza o tronco em z
   const tronco = aneis.filter((a) => a.e.length === 1);
   const mz = tronco.length ? tronco.reduce((a, t) => a + t.e[0].cz, 0) / tronco.length : 0;
   for (const a of aneis) for (const e of a.e) e.cz -= mz;
   for (const b of bracos) for (const a of b) for (const e of a.e) e.cz -= mz;
-  return { alturaCm, aneis, bracos };
+  return { alturaCm, aneis, bracos, ajustePeso };
+}
+
+// ---------------------------------------------------------------- volume e peso
+
+/** Volume do avatar em litros (soma de fatias elípticas: tronco com cabeça, pernas e braços). */
+export function volumeLitros(c: Corpo): number {
+  const fatias = (serie: { y: number; area: number }[]) => {
+    let v = 0;
+    for (let j = 0; j + 1 < serie.length; j++) v += (Math.abs(serie[j].y - serie[j + 1].y) * (serie[j].area + serie[j + 1].area)) / 2;
+    return v;
+  };
+  const area = (e: Elipse) => Math.PI * e.rx * e.rz;
+  let cm3 = fatias(c.aneis.filter((a) => a.e.length === 1).map((a) => ({ y: a.y, area: area(a.e[0]) })));
+  cm3 += fatias(c.aneis.filter((a) => a.e.length === 2).map((a) => ({ y: a.y, area: area(a.e[0]) + area(a.e[1]) })));
+  for (const b of c.bracos ?? []) cm3 += fatias(b.map((a) => ({ y: a.y, area: Math.PI * a.e[0].rz * a.e[0].rz })));
+  return cm3 / 1000;
+}
+
+/**
+ * Volume esperado pelo peso: gordura corporal estimada pelo IMC e pela idade (Deurenberg, mulheres)
+ * e densidade do corpo pela fórmula de Siri. Sem idade, usa 30 anos.
+ */
+export function volumeEsperadoLitros(pesoKg: number, alturaCm: number, idade = 30): number {
+  const imc = pesoKg / (alturaCm / 100) ** 2;
+  const gordura = Math.min(55, Math.max(8, 1.2 * imc + 0.23 * idade - 5.4));
+  const densidade = 495 / (gordura + 450); // kg/L
+  return pesoKg / densidade;
+}
+
+/**
+ * A profundidade (foto de lado) é a medida mais incerta: braço na frente do corpo, postura, respiração.
+ * Com só 4 fotos, o peso corrige a profundidade de tronco e pernas para o volume bater com o esperado,
+ * pela metade da diferença e no máximo 8%. Com diagonais as fotos já fecham a forma: nada muda.
+ * Devolve o fator aplicado (1 = nada).
+ */
+function ajustarPeloPeso(c: Corpo, peso: number | undefined, idade: number | undefined, temDiagonais: boolean): number {
+  if (!peso || temDiagonais) return 1;
+  const atual = volumeLitros(c);
+  if (!(atual > 0)) return 1;
+  const f = Math.min(1.08, Math.max(0.92, Math.sqrt(volumeEsperadoLitros(peso, c.alturaCm, idade) / atual)));
+  for (const a of c.aneis) for (const e of a.e) e.rz *= f;
+  return f;
 }
 
 // ---------------------------------------------------------------- medidas

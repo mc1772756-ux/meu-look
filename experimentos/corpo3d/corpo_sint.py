@@ -77,10 +77,10 @@ def gerar(nome, k, busto, gluteo, barriga, ruido_ang=0.0):
     real = np.array(real)
     band = lambda a, b: real[(real[:,0] >= a) & (real[:,0] <= b), 1]
     json.dump(dict(busto=band(.69,.76).max(), cintura=band(.59,.66).min(), quadril=band(.47,.56).max()), open(f'/tmp/c3d/sint/{nome}.json','w'))
-import os; os.makedirs('/tmp/c3d/sint', exist_ok=True)
+import os
+os.makedirs('/tmp/c3d/sint', exist_ok=True)
 ruido = float(sys.argv[1]) if len(sys.argv) > 1 else 0
 if __name__ == "__main__":
-  pass
-for nome, k, bu, gl, be in [('magra', .88, 1.2, 1.0, 0), ('media', 1.0, 2.2, 2.0, .8), ('curvas', 1.05, 3.2, 3.2, .5), ('plus', 1.3, 3.0, 2.5, 3.0)]:
-    gerar(nome, k, bu, gl, be, ruido)
-    print(nome, json.load(open(f'/tmp/c3d/sint/{nome}.json')))
+  for nome, k, bu, gl, be in [('magra', .88, 1.2, 1.0, 0), ('media', 1.0, 2.2, 2.0, .8), ('curvas', 1.05, 3.2, 3.2, .5), ('plus', 1.3, 3.0, 2.5, 3.0)]:
+      gerar(nome, k, bu, gl, be, ruido)
+      print(nome, json.load(open(f'/tmp/c3d/sint/{nome}.json')))

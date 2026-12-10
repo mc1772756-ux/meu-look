@@ -1,5 +1,5 @@
 import {
-  POSES, avisosDaFoto, gerarMalha, medidas, medirSilhueta, montarCorpo, perimetroElipse, projetar,
+  POSES, avisosDaFoto, gerarMalha, medidas, volumeEsperadoLitros, volumeLitros, medirSilhueta, montarCorpo, perimetroElipse, projetar,
   segmentarPessoa, sentidoDoLado, type Pose, type Silhueta,
 } from '../corpo';
 import { borrar, fotoSintetica, forma } from './sinteticos';
@@ -156,4 +156,24 @@ test('fotos extras: diagonal entra na fita, repetição não quebra e medidas se
     expect(m[k]).toBeGreaterThan(0);
     expect(Math.abs(m[k] - base[k]) / base[k]).toBeLessThan(0.2);
   }
+});
+
+test('peso e idade: volume esperado sobe com o peso e o ajuste só mexe na profundidade, até 8%', () => {
+  expect(volumeEsperadoLitros(80, 165, 30)).toBeGreaterThan(volumeEsperadoLitros(60, 165, 30));
+  // mais idade = mais gordura estimada = menos denso = mais volume pelo mesmo peso
+  expect(volumeEsperadoLitros(60, 165, 60)).toBeGreaterThan(volumeEsperadoLitros(60, 165, 20));
+  const s = silhuetas();
+  const sem = montarCorpo(s, 165);
+  expect(sem.ajustePeso).toBe(1);
+  const pesada = montarCorpo(s, 165, [], { peso: 200, idade: 40 });
+  const leve = montarCorpo(s, 165, [], { peso: 35, idade: 40 });
+  expect(pesada.ajustePeso).toBeCloseTo(1.08);
+  expect(leve.ajustePeso).toBeCloseTo(0.92);
+  expect(volumeLitros(pesada)).toBeGreaterThan(volumeLitros(sem));
+  expect(medidas(pesada).cintura).toBeGreaterThan(medidas(leve).cintura);
+  // largura (frente) não muda
+  const t = (c: typeof sem) => c.aneis.find((a) => a.e.length === 1 && a.y < 110)!.e[0].rx;
+  expect(t(pesada)).toBeCloseTo(t(sem));
+  // com diagonal, as fotos mandam
+  expect(montarCorpo(s, 165, [{ pose: 'frente-direita', sil: s.direita }], { peso: 200 }).ajustePeso).toBe(1);
 });

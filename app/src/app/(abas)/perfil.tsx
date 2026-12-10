@@ -11,6 +11,7 @@ const campo = s.campo;
 export default function PerfilTela() {
   const [peso, setPeso] = useState('');
   const [altura, setAltura] = useState('');
+  const [idade, setIdade] = useState('');
   const [cidade, setCidade] = useState('');
   const [biotipo, setBiotipo] = useState<string | undefined>();
   const [erros, setErros] = useState<Erros>({});
@@ -22,6 +23,7 @@ export default function PerfilTela() {
       const p = await lerPerfil();
       setPeso(p.peso ? String(p.peso).replace('.', ',') : '');
       setAltura(p.altura ? String(p.altura) : '');
+      setIdade(p.idade ? String(p.idade) : '');
       setCidade(p.cidade ?? '');
       setBiotipo(p.biotipo);
       const c = await lerCorpo();
@@ -34,13 +36,14 @@ export default function PerfilTela() {
 
   async function salvar() {
     setAviso('');
-    const p = lerNumero(peso), a = lerAltura(altura);
+    const p = lerNumero(peso), a = lerAltura(altura), i = lerNumero(idade);
     const novo: Perfil = {
-      peso: p ?? undefined, altura: a ?? undefined, cidade: cidade.trim() || undefined, biotipo,
+      peso: p ?? undefined, altura: a ?? undefined, idade: i ?? undefined, cidade: cidade.trim() || undefined, biotipo,
     };
     const e: Erros = { ...validarPerfil(novo) };
     if (p === null) e.peso = 'Digite só números, ex.: 62,5';
     if (a === null) e.altura = 'Digite só números, ex.: 165';
+    if (i === null) e.idade = 'Digite só números, ex.: 34';
     setErros(e);
     if (Object.keys(e).length) return;
     await salvarPerfil(novo);
@@ -62,7 +65,14 @@ export default function PerfilTela() {
             placeholderTextColor={cor.suave} style={campo} maxLength={5} />
           {!!erros.altura && <Text accessibilityLiveRegion="polite" style={s.erro}>{erros.altura}</Text>}
         </View>
+        <View style={{ flex: 0.8, gap: 6 }}>
+          <Text style={s.titulo}>Idade</Text>
+          <TextInput testID="idade" accessibilityLabel="Idade em anos" value={idade} onChangeText={setIdade} keyboardType="number-pad" placeholder="ex.: 34"
+            placeholderTextColor={cor.suave} style={campo} maxLength={3} />
+          {!!erros.idade && <Text accessibilityLiveRegion="polite" style={s.erro}>{erros.idade}</Text>}
+        </View>
       </View>
+      <Text style={[s.legenda, { marginTop: -10 }]}>Peso, altura e idade deixam o avatar 3D mais fiel ao seu corpo.</Text>
 
       <View style={{ gap: 6 }}>
         <Text style={s.titulo}>Cidade onde mora</Text>

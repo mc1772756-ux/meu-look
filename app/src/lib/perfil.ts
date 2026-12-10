@@ -9,7 +9,7 @@ export const BIOTIPOS = [
 ] as const;
 export type Biotipo = (typeof BIOTIPOS)[number]['nome'];
 
-export const LIMITES = { peso: [30, 250], altura: [120, 220] } as const;
+export const LIMITES = { peso: [30, 250], altura: [120, 220], idade: [12, 100] } as const;
 
 /** Converte texto digitado ("1,65", "165", "62.5") em número; vazio → undefined. */
 export function lerNumero(txt: string): number | undefined | null {
@@ -26,13 +26,15 @@ export function lerAltura(txt: string): number | undefined | null {
   return n < 3 ? Math.round(n * 100) : n;
 }
 
-export type Erros = Partial<Record<'peso' | 'altura' | 'cidade', string>>;
+export type Erros = Partial<Record<'peso' | 'altura' | 'idade' | 'cidade', string>>;
 
 export function validarPerfil(p: Perfil): Erros {
   const e: Erros = {};
   const [pmin, pmax] = LIMITES.peso, [amin, amax] = LIMITES.altura;
   if (p.peso !== undefined && !(p.peso >= pmin && p.peso <= pmax)) e.peso = `Use um peso entre ${pmin} e ${pmax} kg.`;
   if (p.altura !== undefined && !(p.altura >= amin && p.altura <= amax)) e.altura = `Use uma altura entre ${amin} e ${amax} cm.`;
+  const [imin, imax] = LIMITES.idade;
+  if (p.idade !== undefined && !(Number.isInteger(p.idade) && p.idade >= imin && p.idade <= imax)) e.idade = `Use uma idade entre ${imin} e ${imax} anos.`;
   if (p.cidade !== undefined && p.cidade.length > 60) e.cidade = 'Nome da cidade muito longo.';
   return e;
 }

@@ -50,6 +50,11 @@ export default function MeuCorpo() {
         <Text style={[s.legenda, { textAlign: 'center' }]}>
           Altura {salvo.alturaCm} cm. Medidas pela silhueta, com erro de até {(salvo.diagonais ?? 0) >= 4 ? '3' : '5'} cm.{(salvo.diagonais ?? 0) < 4 ? ' Com as 4 diagonais ficam mais precisas.' : ''}
         </Text>
+        {!!corpo.ajustePeso && Math.abs(corpo.ajustePeso - 1) > 0.005 && (
+          <Text style={[s.legenda, { textAlign: 'center' }]}>
+            Profundidade do corpo ajustada em {corpo.ajustePeso > 1 ? '+' : '−'}{Math.round(Math.abs(corpo.ajustePeso - 1) * 100)}% pelo seu peso.
+          </Text>
+        )}
         {sugestao && (
           <Text style={[s.corpo, { textAlign: 'center', marginTop: 4 }]}>
             Biotipo pelas medidas: <Text style={{ fontFamily: 'Manrope_700Bold', color: cor.amora }}>{sugestao}</Text>

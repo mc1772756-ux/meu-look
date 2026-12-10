@@ -8,7 +8,7 @@ import {
   type FotoExtra, type Pose, type PoseFoto, type Silhueta,
 } from '../../lib/corpo';
 import { bitmapParaImagem, decodificar, reduzir, lerPixels, paraJpeg, type Bitmap } from '../../lib/imagem';
-import { LIMITES, lerAltura } from '../../lib/perfil';
+import { LIMITES, lerAltura, lerNumero, validarPerfil } from '../../lib/perfil';
 import { Aviso, Botao, BotaoIcone, Cartao, Secao, cor, pegarImagem, s } from '../../components/ui';
 
 const LADO_ANALISE = 480;
@@ -55,10 +55,18 @@ export default function FotosCorpo() {
   const [etapa, setEtapa] = useState<'dicas' | 'fotos'>('dicas');
   const [fotos, setFotos] = useState<Partial<Record<PoseFoto, Foto[]>>>({});
   const [altura, setAltura] = useState('');
+  const [peso, setPeso] = useState('');
+  const [idade, setIdade] = useState('');
   const [ocupado, setOcupado] = useState<PoseFoto | 'gerar' | null>(null);
   const [erro, setErro] = useState('');
 
-  useEffect(() => { lerPerfil().then((p) => setAltura(p.altura ? String(p.altura) : '')); }, []);
+  useEffect(() => {
+    lerPerfil().then((p) => {
+      setAltura(p.altura ? String(p.altura) : '');
+      setPeso(p.peso ? String(p.peso).replace('.', ',') : '');
+      setIdade(p.idade ? String(p.idade) : '');
+    });
+  }, []);
 
   /** `qual`: índice a trocar; sem ele, acrescenta uma repetição. */
   async function escolher(pose: PoseFoto, origem: 'camera' | 'galeria', qual?: number) {
@@ -99,6 +107,11 @@ export default function FotosCorpo() {
 
   const alturaCm = lerAltura(altura);
   const alturaOk = typeof alturaCm === 'number' && alturaCm >= LIMITES.altura[0] && alturaCm <= LIMITES.altura[1];
+  // peso e idade são opcionais; só entram se forem válidos
+  const pesoN = lerNumero(peso), idadeN = lerNumero(idade);
+  const errosOpc = validarPerfil({ peso: pesoN ?? undefined, idade: idadeN ?? undefined });
+  const pesoOk = typeof pesoN === 'number' && !errosOpc.peso ? pesoN : undefined;
+  const idadeOk = typeof idadeN === 'number' && !errosOpc.idade ? idadeN : undefined;
   const boas = (p: PoseFoto) => (fotos[p] ?? []).filter((f) => f.sil);
   const prontas = POSES.filter((p) => boas(p).length).length;
   const diagonais = DIAGONAIS.filter((p) => boas(p).length).length;
@@ -112,12 +125,13 @@ export default function FotosCorpo() {
       // a primeira foto de cada pose obrigatória monta o corpo; diagonais e repetições refinam as medidas
       const sils = Object.fromEntries(POSES.map((p) => [p, boas(p)[0].sil!])) as Record<Pose, Silhueta>;
       const extras: FotoExtra[] = ORDEM.flatMap((p) => boas(p).slice(POSES.includes(p as Pose) ? 1 : 0).map((f) => ({ pose: p, sil: f.sil! })));
-      const corpo = montarCorpo(sils, alturaCm, extras);
+      const corpo = montarCorpo(sils, alturaCm, extras, { peso: pesoOk, idade: idadeOk });
       if (corpo.aneis.length < 20) throw new Error('Não consegui montar o corpo com essas fotos. Confira as silhuetas e tente de novo.');
       const uris: string[] = [];
       for (const p of ORDEM) for (const f of boas(p)) uris.push(await salvarImagem(f.b64, 'jpeg'));
       const perfil = await lerPerfil();
-      if (perfil.altura !== alturaCm) await salvarPerfil({ ...perfil, altura: alturaCm });
+      const novo = { ...perfil, altura: alturaCm, ...(pesoOk ? { peso: pesoOk } : {}), ...(idadeOk ? { idade: idadeOk } : {}) };
+      if (novo.altura !== perfil.altura || novo.peso !== perfil.peso || novo.idade !== perfil.idade) await salvarPerfil(novo);
       await salvarCorpo({ criadoEm: Date.now(), alturaCm, fotos: uris, qtdFotos: uris.length, diagonais, dados: corpo });
       router.replace('/corpo');
     } catch (e) { setErro((e as Error).message); } finally { setOcupado(null); }
@@ -236,6 +250,21 @@ export default function FotosCorpo() {
           accessibilityLabel="Sua altura em centímetros" style={s.campo} />
         <Text style={s.legenda}>É ela que dá a escala do corpo: as medidas saem em centímetros.</Text>
       </View>
+      <View style={{ flexDirection: 'row', gap: 12 }}>
+        <View style={{ flex: 1, gap: 6 }}>
+          <Text style={s.titulo}>Peso (kg)</Text>
+          <TextInput testID="peso-corpo" value={peso} onChangeText={setPeso} keyboardType="decimal-pad" placeholder="opcional"
+            placeholderTextColor={cor.suave} maxLength={6} accessibilityLabel="Seu peso em quilos (opcional)" style={s.campo} />
+          {!!peso && !!errosOpc.peso && <Text style={s.erro}>{errosOpc.peso}</Text>}
+        </View>
+        <View style={{ flex: 1, gap: 6 }}>
+          <Text style={s.titulo}>Idade</Text>
+          <TextInput testID="idade-corpo" value={idade} onChangeText={setIdade} keyboardType="number-pad" placeholder="opcional"
+            placeholderTextColor={cor.suave} maxLength={3} accessibilityLabel="Sua idade em anos (opcional)" style={s.campo} />
+          {!!idade && !!errosOpc.idade && <Text style={s.erro}>{errosOpc.idade}</Text>}
+        </View>
+      </View>
+      <Text style={s.legenda}>Peso e idade ajudam quando você tira só as 4 fotos obrigatórias: corrigem a profundidade do corpo, que é a medida mais difícil pela foto de lado.</Text>
 
       <Secao>Obrigatórias</Secao>
       {POSES.map((p) => cartaoPose(p))}

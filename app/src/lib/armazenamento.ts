@@ -116,7 +116,7 @@ export async function apagarLook(id: string): Promise<void> {
 }
 
 // Perfil
-export type Perfil = { peso?: number; altura?: number; cidade?: string; biotipo?: string };
+export type Perfil = { peso?: number; altura?: number; idade?: number; cidade?: string; biotipo?: string };
 export const lerPerfil = async (): Promise<Perfil> => (await lerObjeto<Perfil>(CHAVES.perfil)) ?? {};
 export const salvarPerfil = (p: Perfil) => gravar(CHAVES.perfil, p);
 
