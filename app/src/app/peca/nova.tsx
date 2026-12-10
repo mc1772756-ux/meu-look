@@ -39,6 +39,7 @@ export default function NovaPeca() {
   const [progresso, setProgresso] = useState(0);
   const [palpite, setPalpite] = useState<Palpite | null>(null);
   const [analisando, setAnalisando] = useState(false);
+  const [falhaIa, setFalhaIa] = useState(false);
   const palpiteRef = useRef<Palpite | null>(null);
 
   const redesenhar = useCallback(() => {
@@ -77,7 +78,7 @@ export default function NovaPeca() {
 
   // foto nova com a IA pronta: reconhece a foto original (antes do recorte)
   useEffect(() => {
-    palpiteRef.current = null; setPalpite(null);
+    palpiteRef.current = null; setPalpite(null); setFalhaIa(false); setAnalisando(false);
     if (!orig || ia !== 'pronta') return;
     let vivo = true;
     setAnalisando(true);
@@ -90,9 +91,10 @@ export default function NovaPeca() {
           setCategoria(p.grupo); setTipo(p.tipo);
         }
       })
-      .catch(() => { /* sem a IA, fica a sugestão pela silhueta */ })
+      // sem a IA, fica a sugestão pela silhueta
+      .catch(() => { if (vivo) setFalhaIa(true); })
       .finally(() => { if (vivo) setAnalisando(false); });
-    return () => { vivo = false; };
+    return () => { vivo = false; setAnalisando(false); };
   }, [orig, ia, gavetaInicial]);
 
   async function ligarIa() {
@@ -245,6 +247,7 @@ export default function NovaPeca() {
               onPress={ligarIa} testID="ligar-ia" />
           </View>
         )}
+        {falhaIa && <Aviso tipo="erro" texto="A IA não rodou nesta foto. Usei a sugestão pela silhueta." />}
         {ia === 'baixando' && (
           <Text style={s.legenda} accessibilityLiveRegion="polite">Baixando a IA… {Math.round(progresso * 100)}%</Text>
         )}

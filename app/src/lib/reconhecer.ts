@@ -16,7 +16,8 @@ import type { Bitmap } from './imagem';
 export const LADO = 224;
 /** Download total ao ligar: modelo (61 MB) + motor wasm (15 MB) + rótulos. */
 export const TAMANHO_MB = 76;
-const CACHE = 'pecas-ia-v1';
+// Muda quando o modelo ou o onnxruntime-web (versão fixa no package.json) mudam: o cache antigo é apagado.
+const CACHE = 'pecas-ia-siglip-c56244c-ort-1.31.1';
 const base = process.env.EXPO_BASE_URL ?? '';
 const ARQ = {
   ort: `${base}/ort/ort.wasm.min.js`,
@@ -106,6 +107,7 @@ export async function baixado(): Promise<boolean> {
 
 /** Baixa e guarda os arquivos. `progresso` recebe de 0 a 1. */
 export async function baixar(progresso: (f: number) => void): Promise<void> {
+  for (const k of await caches.keys()) if (k.startsWith('pecas-ia-') && k !== CACHE) await caches.delete(k);
   const c = await caches.open(CACHE);
   const total = TAMANHO_MB * 1e6;
   let feito = 0;
@@ -124,12 +126,6 @@ export async function baixar(progresso: (f: number) => void): Promise<void> {
     await c.put(u, new Response(new Blob(partes as BlobPart[], { type: tipo }), { headers: { 'content-type': tipo } }));
   }
   progresso(1);
-}
-
-/** Apaga os arquivos do aparelho (libera espaço). */
-export async function apagar(): Promise<void> {
-  sessao = null;
-  if (suportado()) await caches.delete(CACHE);
 }
 
 type Ort = {

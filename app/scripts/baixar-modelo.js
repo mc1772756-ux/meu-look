@@ -15,10 +15,20 @@ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
     console.log('Modelo já está em', DESTINO);
     return;
   }
-  const r = await fetch(URL_MODELO);
-  if (!r.ok) throw new Error(`Download falhou: ${r.status}`);
-  const b = Buffer.from(await r.arrayBuffer());
-  if (sha(b) !== SHA256) throw new Error('sha256 do modelo não confere');
+  let b;
+  for (let t = 1; ; t++) {
+    try {
+      const r = await fetch(URL_MODELO, { signal: AbortSignal.timeout(300000) });
+      if (!r.ok) throw new Error(`Download falhou: ${r.status}`);
+      b = Buffer.from(await r.arrayBuffer());
+      if (sha(b) !== SHA256) throw new Error('sha256 do modelo não confere');
+      break;
+    } catch (e) {
+      if (t >= 3) throw e;
+      console.log(`Tentativa ${t} falhou (${e.message}), tentando de novo…`);
+      await new Promise((ok) => setTimeout(ok, 5000 * t));
+    }
+  }
   fs.mkdirSync('public/modelos', { recursive: true });
   fs.writeFileSync(DESTINO, b);
   console.log(`Modelo salvo em ${DESTINO} (${(b.length / 1e6).toFixed(1)} MB)`);
