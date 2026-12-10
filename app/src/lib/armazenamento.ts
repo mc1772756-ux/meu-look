@@ -121,7 +121,8 @@ export const lerPerfil = async (): Promise<Perfil> => (await lerObjeto<Perfil>(C
 export const salvarPerfil = (p: Perfil) => gravar(CHAVES.perfil, p);
 
 // Corpo 3D (o tipo vem de corpo.ts; aqui só é gravado)
-export type CorpoSalvo = { criadoEm: number; alturaCm: number; fotos: string[]; dados: unknown };
+/** `qtdFotos` e `diagonais`: quantas fotos montaram o avatar (continua valendo se as fotos forem apagadas). */
+export type CorpoSalvo = { criadoEm: number; alturaCm: number; fotos: string[]; qtdFotos?: number; diagonais?: number; dados: unknown };
 export async function lerCorpo(): Promise<CorpoSalvo | null> {
   const c = await lerObjeto<CorpoSalvo>(CHAVES.corpo);
   const dados = c?.dados as { aneis?: unknown } | undefined;
@@ -131,6 +132,13 @@ export async function salvarCorpo(c: CorpoSalvo): Promise<void> {
   const antigo = await lerCorpo();
   await gravar(CHAVES.corpo, c);
   for (const u of antigo?.fotos ?? []) if (!c.fotos.includes(u)) await apagarImagem(u);
+}
+/** Apaga só as fotos; o avatar e as medidas ficam. */
+export async function apagarFotosDoCorpo(): Promise<void> {
+  const c = await lerCorpo();
+  if (!c) return;
+  await gravar(CHAVES.corpo, { ...c, qtdFotos: c.qtdFotos ?? c.fotos.length, fotos: [] });
+  for (const u of c.fotos) await apagarImagem(u);
 }
 export async function apagarCorpo(): Promise<void> {
   const antigo = await lerCorpo();

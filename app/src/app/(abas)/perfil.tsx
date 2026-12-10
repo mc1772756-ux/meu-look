@@ -112,7 +112,7 @@ export default function PerfilTela() {
         ) : (
           <>
             <Text style={s.legenda}>
-              Com 4 fotos suas (frente, costas e os dois lados) eu monto um modelo 3D do seu corpo e estimo suas medidas.
+              Com 4 a 8 fotos suas eu monto o seu avatar 3D uma vez só e estimo suas medidas. As fotos ficam só no celular.
             </Text>
             <Botao titulo="Criar meu corpo 3D" onPress={() => router.push('/corpo/fotos')} testID="criar-corpo" />
           </>

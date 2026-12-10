@@ -4,7 +4,8 @@ import { router } from 'expo-router';
 import { Canvas, Image as SkiaImage, type SkImage } from '@shopify/react-native-skia';
 import { lerPerfil, salvarCorpo, salvarImagem, salvarPerfil } from '../../lib/armazenamento';
 import {
-  POSES, avisosDaFoto, mascaraRGBA, medirSilhueta, montarCorpo, segmentarPessoa, type Pose, type Silhueta,
+  DIAGONAIS, POSES, avisosDaFoto, mascaraRGBA, medirSilhueta, montarCorpo, segmentarPessoa,
+  type FotoExtra, type Pose, type PoseFoto, type Silhueta,
 } from '../../lib/corpo';
 import { bitmapParaImagem, decodificar, reduzir, lerPixels, paraJpeg, type Bitmap } from '../../lib/imagem';
 import { LIMITES, lerAltura } from '../../lib/perfil';
@@ -12,22 +13,32 @@ import { Aviso, Botao, BotaoIcone, Cartao, Secao, cor, pegarImagem, s } from '..
 
 const LADO_ANALISE = 480;
 
+/** Instruções de captura. A precisão por número de fotos vem do teste em docs/quantas-fotos.md. */
 export const DICAS = [
-  ['👕', 'Roupa justa', 'Legging e top, ou roupa de ginástica. Prenda o cabelo para mostrar o pescoço e os ombros.'],
-  ['🧱', 'Parede lisa atrás', 'Fique a cerca de 1 metro de uma parede lisa, de cor diferente da sua roupa e da sua pele. Nada de móveis, espelho ou porta atrás de você.'],
-  ['💡', 'Boa luz', 'Luz de frente para você, sem sombra forte na parede. Luz do dia perto de uma janela funciona bem.'],
-  ['📱', 'Celular em pé e reto', 'Peça para alguém fotografar ou apoie o celular a uns 2,5 m de você, na altura do umbigo, sem inclinar para cima ou para baixo.'],
-  ['🧍‍♀️', 'Corpo inteiro', 'Da cabeça aos pés, com um pouco de espaço sobrando em cima e embaixo. Descalça ou com sapato baixo.'],
-  ['🙆‍♀️', 'Postura', 'Corpo relaxado e reto. Nas fotos de frente e de costas, braços um pouco afastados do corpo e pés afastados na largura do quadril.'],
-  ['📏', 'Mesma distância', 'Tire as 4 fotos no mesmo lugar, com o celular na mesma altura e distância.'],
+  ['Roupa bem justa ou de banho', 'Biquíni, maiô, ou top e legging justos. Roupa larga engorda a silhueta e as medidas saem erradas. Prenda o cabelo no alto para mostrar o pescoço e os ombros. Fique descalça.'],
+  ['Parede lisa atrás', 'Fique a cerca de 1 metro de uma parede lisa, de cor diferente da sua roupa e da sua pele. Nada de móveis, espelho ou porta atrás de você.'],
+  ['Boa luz', 'Luz de frente para você, sem sombra forte na parede. Luz do dia perto de uma janela funciona bem.'],
+  ['Celular em pé, reto e longe', 'Apoie o celular a 2,5 ou 3 metros, na altura da sua cintura, em pé e sem inclinar. Use o temporizador ou peça ajuda. Não mude o celular de lugar entre as fotos.'],
+  ['Corpo inteiro', 'Da cabeça aos pés, com um pouco de espaço sobrando em cima, embaixo e dos lados (inclusive das mãos).'],
+  ['Marque o chão', 'Faça uma cruz com fita no chão e deixe os pés sempre no centro dela. Para cada foto, gire no lugar usando as linhas da cruz como guia.'],
+  ['Postura', 'Corpo reto e relaxado, respiração normal (sem encolher a barriga), pés afastados na largura do quadril.'],
 ] as const;
 
-export const POSE_INFO: Record<Pose, { titulo: string; emoji: string; texto: string }> = {
-  frente: { titulo: '1. De frente', emoji: '🧍‍♀️', texto: 'Olhe para a câmera. Braços afastados do corpo (uns 30°), pés na largura do quadril.' },
-  costas: { titulo: '2. De costas', emoji: '🔙', texto: 'Vire de costas para a câmera, com os braços e os pés na mesma posição da foto de frente.' },
-  direita: { titulo: '3. Lado direito', emoji: '➡️', texto: 'Seu ombro direito virado para a câmera. Braços retos ao lado do corpo, olhando para a frente.' },
-  esquerda: { titulo: '4. Lado esquerdo', emoji: '⬅️', texto: 'Agora o ombro esquerdo virado para a câmera, na mesma posição.' },
+type InfoPose = { titulo: string; texto: string };
+const BRACOS_A = 'Braços afastados do corpo, uns 30°.';
+const BRACOS_T = 'Braços abertos em T, na altura dos ombros.';
+export const POSE_INFO: Record<PoseFoto, InfoPose> = {
+  frente: { titulo: 'De frente', texto: `Olhe para a câmera. ${BRACOS_A}` },
+  direita: { titulo: 'Lado direito', texto: 'Ombro direito virado para a câmera, olhando para a frente. Braços retos ao lado do corpo.' },
+  costas: { titulo: 'De costas', texto: `Costas para a câmera. ${BRACOS_A}` },
+  esquerda: { titulo: 'Lado esquerdo', texto: 'Ombro esquerdo virado para a câmera, olhando para a frente. Braços retos ao lado do corpo.' },
+  'frente-direita': { titulo: 'Diagonal frente-direita', texto: `Meio caminho entre a foto de frente e a do lado direito. ${BRACOS_T}` },
+  'costas-direita': { titulo: 'Diagonal costas-direita', texto: `Meio caminho entre o lado direito e as costas. ${BRACOS_T}` },
+  'costas-esquerda': { titulo: 'Diagonal costas-esquerda', texto: `Meio caminho entre as costas e o lado esquerdo. ${BRACOS_T}` },
+  'frente-esquerda': { titulo: 'Diagonal frente-esquerda', texto: `Meio caminho entre o lado esquerdo e a frente. ${BRACOS_T}` },
 };
+const ORDEM: PoseFoto[] = [...POSES, ...DIAGONAIS];
+const MAX_POR_POSE = 3;
 
 type Foto = { b64: string; bmp: Bitmap; img: SkImage; tol: number; mascara: SkImage | null; sil: Silhueta | null; avisos: string[] };
 
@@ -42,14 +53,15 @@ function analisar(bmp: Bitmap, tol: number) {
 export default function FotosCorpo() {
   const { width } = useWindowDimensions();
   const [etapa, setEtapa] = useState<'dicas' | 'fotos'>('dicas');
-  const [fotos, setFotos] = useState<Partial<Record<Pose, Foto>>>({});
+  const [fotos, setFotos] = useState<Partial<Record<PoseFoto, Foto[]>>>({});
   const [altura, setAltura] = useState('');
-  const [ocupado, setOcupado] = useState<Pose | 'gerar' | null>(null);
+  const [ocupado, setOcupado] = useState<PoseFoto | 'gerar' | null>(null);
   const [erro, setErro] = useState('');
 
   useEffect(() => { lerPerfil().then((p) => setAltura(p.altura ? String(p.altura) : '')); }, []);
 
-  async function escolher(pose: Pose, origem: 'camera' | 'galeria') {
+  /** `qual`: índice a trocar; sem ele, acrescenta uma repetição. */
+  async function escolher(pose: PoseFoto, origem: 'camera' | 'galeria', qual?: number) {
     setErro('');
     const b64 = await pegarImagem(origem);
     if (!b64) return;
@@ -61,51 +73,130 @@ export default function FotosCorpo() {
       const { img } = reduzir(grande.img, LADO_ANALISE);
       const bmp = lerPixels(img);
       const tol = 10;
-      setFotos((f) => ({ ...f, [pose]: { b64: paraJpeg(grande.img, 85), bmp, img, tol, ...analisar(bmp, tol) } }));
+      const nova: Foto = { b64: paraJpeg(grande.img, 85), bmp, img, tol, ...analisar(bmp, tol) };
+      setFotos((f) => {
+        const lista = [...(f[pose] ?? [])];
+        if (qual != null && qual < lista.length) lista[qual] = nova; else lista.push(nova);
+        return { ...f, [pose]: lista.slice(0, MAX_POR_POSE) };
+      });
     } catch (e) { setErro((e as Error).message); } finally { setOcupado(null); }
   }
 
-  function ajustar(pose: Pose, d: number) {
+  function ajustar(pose: PoseFoto, qual: number, d: number) {
     setFotos((v) => {
-      const f = v[pose];
+      const f = v[pose]?.[qual];
       if (!f) return v;
       const tol = Math.max(3, Math.min(40, f.tol + d));
-      return { ...v, [pose]: { ...f, tol, ...analisar(f.bmp, tol) } };
+      const lista = [...v[pose]!];
+      lista[qual] = { ...f, tol, ...analisar(f.bmp, tol) };
+      return { ...v, [pose]: lista };
     });
+  }
+
+  function remover(pose: PoseFoto, qual: number) {
+    setFotos((v) => ({ ...v, [pose]: (v[pose] ?? []).filter((_, i) => i !== qual) }));
   }
 
   const alturaCm = lerAltura(altura);
   const alturaOk = typeof alturaCm === 'number' && alturaCm >= LIMITES.altura[0] && alturaCm <= LIMITES.altura[1];
-  const prontas = POSES.filter((p) => fotos[p]?.sil).length;
+  const boas = (p: PoseFoto) => (fotos[p] ?? []).filter((f) => f.sil);
+  const prontas = POSES.filter((p) => boas(p).length).length;
+  const diagonais = DIAGONAIS.filter((p) => boas(p).length).length;
+  const total = ORDEM.reduce((n, p) => n + boas(p).length, 0);
 
   async function gerar() {
     if (!alturaOk || prontas < 4) return;
     setOcupado('gerar'); setErro('');
     try {
       await deixarDesenhar();
-      const sils = Object.fromEntries(POSES.map((p) => [p, fotos[p]!.sil!])) as Record<Pose, Silhueta>;
-      const corpo = montarCorpo(sils, alturaCm);
+      // a primeira foto de cada pose obrigatória monta o corpo; diagonais e repetições refinam as medidas
+      const sils = Object.fromEntries(POSES.map((p) => [p, boas(p)[0].sil!])) as Record<Pose, Silhueta>;
+      const extras: FotoExtra[] = ORDEM.flatMap((p) => boas(p).slice(POSES.includes(p as Pose) ? 1 : 0).map((f) => ({ pose: p, sil: f.sil! })));
+      const corpo = montarCorpo(sils, alturaCm, extras);
       if (corpo.aneis.length < 20) throw new Error('Não consegui montar o corpo com essas fotos. Confira as silhuetas e tente de novo.');
       const uris: string[] = [];
-      for (const p of POSES) uris.push(await salvarImagem(fotos[p]!.b64, 'jpeg'));
+      for (const p of ORDEM) for (const f of boas(p)) uris.push(await salvarImagem(f.b64, 'jpeg'));
       const perfil = await lerPerfil();
       if (perfil.altura !== alturaCm) await salvarPerfil({ ...perfil, altura: alturaCm });
-      await salvarCorpo({ criadoEm: Date.now(), alturaCm, fotos: uris, dados: corpo });
+      await salvarCorpo({ criadoEm: Date.now(), alturaCm, fotos: uris, qtdFotos: uris.length, diagonais, dados: corpo });
       router.replace('/corpo');
     } catch (e) { setErro((e as Error).message); } finally { setOcupado(null); }
   }
 
   const largura = Math.min(width, 640) - 32;
 
+  function cartaoPose(p: PoseFoto) {
+    const lista = fotos[p] ?? [];
+    const f = lista[0];
+    const info = POSE_INFO[p];
+    const pw = largura * 0.45;
+    const ph = f ? (pw * f.bmp.h) / f.bmp.w : pw * 1.6;
+    const tudoOk = lista.length > 0 && lista.every((x) => x.sil && !x.avisos.length);
+    return (
+      <View key={p} testID={`pose-${p}`} style={[s.cartao, { gap: 10, borderWidth: 2, borderColor: tudoOk ? cor.ok : 'transparent' }]}>
+        <Text accessibilityRole="header" style={[s.display, { fontSize: 19 }]}>{info.titulo}</Text>
+        <Text style={s.legenda}>{info.texto}</Text>
+        {f ? (
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <Canvas style={{ width: pw, height: ph, borderRadius: 12 }}>
+              <SkiaImage image={f.img} x={0} y={0} width={pw} height={ph} fit="fill" />
+              {f.mascara && <SkiaImage image={f.mascara} x={0} y={0} width={pw} height={ph} fit="fill" opacity={0.55} />}
+            </Canvas>
+            <View style={{ flex: 1, gap: 8 }}>
+              <Text style={[s.legenda, { color: cor.texto }]}>
+                Em rosa está o que eu reconheci como você. Se pegou parte do fundo ou faltou um pedaço, ajuste:
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                <BotaoIcone icone="menos" rotulo="Diminuir sensibilidade" onPress={() => ajustar(p, 0, -2)} />
+                <Text style={[s.legenda, { flex: 1, textAlign: 'center', color: cor.texto }]}>Sensibilidade {f.tol}</Text>
+                <BotaoIcone icone="mais" rotulo="Aumentar sensibilidade" onPress={() => ajustar(p, 0, 2)} />
+              </View>
+              {f.avisos.map((a) => <Aviso key={a} tipo="erro" texto={a} />)}
+              {!f.avisos.length && <Aviso texto="Silhueta ok" />}
+              <Botao tipo="texto" titulo="Trocar foto" onPress={() => escolher(p, 'galeria', 0)} />
+            </View>
+          </View>
+        ) : (
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Botao icone="camera" titulo="Tirar foto" style={{ flex: 1, paddingHorizontal: 10 }} onPress={() => escolher(p, 'camera')} />
+            <Botao icone="galeria" tipo="secundario" titulo="Galeria" style={{ flex: 1, paddingHorizontal: 10 }} onPress={() => escolher(p, 'galeria')} testID={`galeria-${p}`} />
+          </View>
+        )}
+        {lista.slice(1).map((x, k) => (
+          <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Canvas style={{ width: 44, height: (44 * x.bmp.h) / x.bmp.w, borderRadius: 6 }}>
+              <SkiaImage image={x.img} x={0} y={0} width={44} height={(44 * x.bmp.h) / x.bmp.w} fit="fill" />
+              {x.mascara && <SkiaImage image={x.mascara} x={0} y={0} width={44} height={(44 * x.bmp.h) / x.bmp.w} fit="fill" opacity={0.55} />}
+            </Canvas>
+            <Text style={[s.legenda, { flex: 1, color: x.avisos.length ? cor.erro : cor.texto }]}>
+              Repetição {k + 1}{x.avisos.length ? `: ${x.avisos[0]}` : ': silhueta ok'}
+            </Text>
+            <Botao tipo="texto" titulo="Tirar" onPress={() => remover(p, k + 1)} />
+          </View>
+        ))}
+        {f && lista.length < MAX_POR_POSE && (
+          <Botao tipo="texto" icone="mais" titulo="Repetir esta pose (mais precisão)" onPress={() => escolher(p, 'galeria')} testID={`repetir-${p}`} />
+        )}
+        {ocupado === p && <ActivityIndicator color={cor.rosa} />}
+      </View>
+    );
+  }
+
   if (etapa === 'dicas') {
     return (
       <ScrollView style={s.tela} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40, maxWidth: 640, width: '100%', alignSelf: 'center' }}>
         <Text style={[s.vazioTitulo, { textAlign: 'center' }]}>Como tirar as fotos</Text>
-        <Text style={[s.vazioTexto]}>
-          Vou precisar de 4 fotos suas: de frente, de costas, do lado direito e do lado esquerdo. Com elas eu meço sua silhueta e monto o corpo 3D. As fotos ficam só no seu celular.
+        <Text style={s.vazioTexto}>
+          Com fotos suas de vários lados eu monto o seu avatar 3D e meço busto, cintura e quadril. Você faz isso uma vez só: depois, todas as provas de roupa usam esse avatar.
         </Text>
+        <Cartao style={{ gap: 6, backgroundColor: cor.amoraClaro }}>
+          <Text style={s.corpoForte}>Suas fotos são só suas</Text>
+          <Text style={[s.legenda, { color: cor.texto }]}>
+            Elas ficam só neste celular e não são enviadas para lugar nenhum. Depois de gerar o avatar, elas ficam escondidas, e você pode apagá-las quando quiser sem perder o avatar.
+          </Text>
+        </Cartao>
         <Cartao style={{ gap: 14 }}>
-          {DICAS.map(([, t, d], i) => (
+          {DICAS.map(([t, d], i) => (
             <View key={t} style={{ flexDirection: 'row', gap: 14 }}>
               <Text style={[s.display, { color: cor.amora, width: 28, fontSize: 20 }]}>{String(i + 1).padStart(2, '0')}</Text>
               <View style={{ flex: 1 }}>
@@ -115,10 +206,17 @@ export default function FotosCorpo() {
             </View>
           ))}
         </Cartao>
-        <Secao style={{ marginTop: 6 }}>As 4 poses</Secao>
+        <Secao style={{ marginTop: 6 }}>Quantas fotos</Secao>
+        <Cartao style={{ gap: 8 }}>
+          <Text style={s.corpo}><Text style={s.corpoForte}>4 obrigatórias</Text> (frente, lado direito, costas, lado esquerdo): avatar pronto, medidas com erro de até uns 5 cm.</Text>
+          <Text style={s.corpo}><Text style={s.corpoForte}>8, recomendado</Text> (mais as 4 diagonais, de braços em T): medidas com erro de 2 a 3 cm.</Text>
+          <Text style={s.corpo}><Text style={s.corpoForte}>Repetir</Text> as 8 fotos deixa as medidas ainda mais firmes.</Text>
+          <Text style={s.legenda}>Tire na ordem, girando sempre para o mesmo lado: frente, diagonal, lado, diagonal, costas e assim por diante.</Text>
+        </Cartao>
+        <Secao style={{ marginTop: 6 }}>As poses</Secao>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {POSES.map((p) => (
-            <View key={p} style={{ width: (largura - 8) / 2, backgroundColor: cor.amoraClaro, borderRadius: 16, padding: 12 }}>
+          {ORDEM.map((p) => (
+            <View key={p} style={{ width: (largura - 8) / 2, backgroundColor: POSES.includes(p as Pose) ? cor.amoraClaro : cor.nude, borderRadius: 16, padding: 12 }}>
               <Text style={s.corpoForte}>{POSE_INFO[p].titulo}</Text>
               <Text style={[s.legenda, { color: cor.texto, marginTop: 2 }]}>{POSE_INFO[p].texto}</Text>
             </View>
@@ -139,49 +237,15 @@ export default function FotosCorpo() {
         <Text style={s.legenda}>É ela que dá a escala do corpo: as medidas saem em centímetros.</Text>
       </View>
 
-      {POSES.map((p) => {
-        const f = fotos[p];
-        const info = POSE_INFO[p];
-        let pw = largura * 0.45, ph = pw * 1.6;
-        if (f) ph = (pw * f.bmp.h) / f.bmp.w;
-        return (
-          <View key={p} testID={`pose-${p}`} style={[s.cartao, { gap: 10, borderWidth: 2, borderColor: f?.sil && !f.avisos.length ? cor.ok : 'transparent' }]}>
-            <Text accessibilityRole="header" style={[s.display, { fontSize: 19 }]}>{info.titulo}</Text>
-            <Text style={s.legenda}>{info.texto}</Text>
-            {f ? (
-              <View style={{ flexDirection: 'row', gap: 12 }}>
-                <Canvas style={{ width: pw, height: ph, borderRadius: 12 }}>
-                  <SkiaImage image={f.img} x={0} y={0} width={pw} height={ph} fit="fill" />
-                  {f.mascara && <SkiaImage image={f.mascara} x={0} y={0} width={pw} height={ph} fit="fill" opacity={0.55} />}
-                </Canvas>
-                <View style={{ flex: 1, gap: 8 }}>
-                  <Text style={[s.legenda, { color: cor.texto }]}>
-                    Em rosa está o que eu reconheci como você. Se pegou parte do fundo ou faltou um pedaço, ajuste:
-                  </Text>
-                  <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-                    <BotaoIcone icone="menos" rotulo="Diminuir sensibilidade" onPress={() => ajustar(p, -2)} />
-                    <Text style={[s.legenda, { flex: 1, textAlign: 'center', color: cor.texto }]}>Sensibilidade {f.tol}</Text>
-                    <BotaoIcone icone="mais" rotulo="Aumentar sensibilidade" onPress={() => ajustar(p, 2)} />
-                  </View>
-                  {f.avisos.map((a) => <Aviso key={a} tipo="erro" texto={a} />)}
-                  {!f.avisos.length && <Aviso texto="Silhueta ok" />}
-                  <Botao tipo="texto" titulo="Trocar foto" onPress={() => escolher(p, 'galeria')} />
-                </View>
-              </View>
-            ) : (
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Botao icone="camera" titulo="Tirar foto" style={{ flex: 1, paddingHorizontal: 10 }} onPress={() => escolher(p, 'camera')} />
-                <Botao icone="galeria" tipo="secundario" titulo="Galeria" style={{ flex: 1, paddingHorizontal: 10 }} onPress={() => escolher(p, 'galeria')} testID={`galeria-${p}`} />
-              </View>
-            )}
-            {ocupado === p && <ActivityIndicator color={cor.rosa} />}
-          </View>
-        );
-      })}
+      <Secao>Obrigatórias</Secao>
+      {POSES.map((p) => cartaoPose(p))}
+      <Secao style={{ marginTop: 6 }}>Mais precisão (recomendado)</Secao>
+      <Text style={s.legenda}>As diagonais, de braços em T, deixam as medidas 2 a 3 vezes mais precisas.</Text>
+      {DIAGONAIS.map((p) => cartaoPose(p))}
 
       <Aviso tipo="erro" texto={erro} />
       {!alturaOk && <Text style={[s.legenda, { textAlign: 'center' }]}>Informe sua altura para gerar o corpo.</Text>}
-      <Botao titulo={ocupado === 'gerar' ? 'Montando…' : `Gerar corpo 3D (${prontas}/4 fotos)`}
+      <Botao titulo={ocupado === 'gerar' ? 'Montando…' : prontas < 4 ? `Gerar avatar 3D (${prontas}/4 obrigatórias)` : `Gerar avatar 3D com ${total} fotos`}
         desativado={!alturaOk || prontas < 4 || !!ocupado} onPress={gerar} testID="gerar-corpo" />
       <Botao tipo="texto" titulo="Ver as instruções de novo" onPress={() => setEtapa('dicas')} />
     </ScrollView>

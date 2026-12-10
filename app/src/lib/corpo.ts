@@ -13,6 +13,19 @@ import type { Medidas } from './perfil';
 export const POSES = ['frente', 'costas', 'direita', 'esquerda'] as const;
 export type Pose = (typeof POSES)[number];
 
+/**
+ * Ângulo de cada foto em volta da pessoa (graus): 0 = de frente, 90 = ombro direito para a câmera.
+ * As 4 diagonais são opcionais e deixam as medidas mais precisas (ver docs/quantas-fotos.md).
+ */
+export const ANGULOS = {
+  frente: 0, 'frente-direita': 45, direita: 90, 'costas-direita': 135,
+  costas: 180, 'costas-esquerda': 225, esquerda: 270, 'frente-esquerda': 315,
+} as const;
+export type PoseFoto = keyof typeof ANGULOS;
+export const DIAGONAIS = ['frente-direita', 'costas-direita', 'costas-esquerda', 'frente-esquerda'] as const;
+/** Foto além das 4 obrigatórias: uma diagonal ou uma repetição de qualquer pose. */
+export type FotoExtra = { pose: PoseFoto; sil: Silhueta };
+
 export type Mascara = { m: Uint8Array; w: number; h: number };
 
 // ---------------------------------------------------------------- silhueta
@@ -169,7 +182,8 @@ export function avisosDaFoto(k: Mascara, s: Silhueta | null): string[] {
 // ---------------------------------------------------------------- corpo
 
 export type Elipse = { cx: number; cz: number; rx: number; rz: number }; // cm
-export type Anel = { y: number; e: Elipse[] }; // y em cm a partir do chão; 1 elipse (tronco) ou 2 (pernas)
+/** y em cm a partir do chão; 1 elipse (tronco) ou 2 (pernas). `fita`: perímetro medido com fotos de 3+ ângulos. */
+export type Anel = { y: number; e: Elipse[]; fita?: number };
 /** `bracos`: até dois tubos (esquerdo e direito), anéis de cima para baixo. Corpos salvos antes não têm. */
 export type Corpo = { alturaCm: number; aneis: Anel[]; bracos?: Anel[][] };
 
@@ -267,7 +281,9 @@ function pescocoEOmbro(aneis: Anel[], A: number): { yP: number | null; yOmbro: n
   return { yP: p.y, yOmbro: ombro ? ombro.y : p.y - A * 0.05 };
 }
 
-function acharBracos(s: Record<Pose, Silhueta>, n: number, A: number, kF: number, kC: number, aneis: Anel[], yOmbro: number): Anel[][] {
+function acharBracos(
+  s: Record<Pose, Silhueta>, n: number, A: number, kF: number, kC: number, aneis: Anel[], yOmbro: number, encostado: Set<Anel>,
+): Anel[][] {
   const lados: { i: number; y: number; c: number; r: number }[][] = [[], []];
   for (let i = 0; i < n; i++) {
     const y = A * (1 - (i + 0.5) / n);
@@ -308,6 +324,7 @@ function acharBracos(s: Record<Pose, Silhueta>, n: number, A: number, kF: number
       if (a.y <= yAxila || a.y > yOmbro) continue;
       const lim = tAx.e[0].rx * (1 + 0.25 * (a.y - yAxila) / Math.max(1, yOmbro - yAxila));
       a.e[0].rx = Math.min(a.e[0].rx, lim);
+      encostado.add(a);
     }
     const serie: Anel[] = [];
     // prolonga até o ombro
@@ -405,7 +422,67 @@ function cabecaSuave(aneis: Anel[], A: number, yP: number, yOmbro: number) {
   aneis.unshift(...cab);
 }
 
-export function montarCorpo(s: Record<Pose, Silhueta>, alturaCm: number): Corpo {
+/** Largura do corpo (sem braços) numa altura: o trecho do centro, ou do começo da perna esquerda ao fim da direita. */
+function larguraSemBracos(s: Silhueta, i: number): number | null {
+  const t = s.niveis[i];
+  if (!t) return null;
+  const c = s.centro;
+  const meio = t.find(([a, b]) => a <= c && c <= b);
+  if (meio) return meio[1] - meio[0] + 1;
+  const esq = t.filter(([, b]) => b < c).sort((p, q) => q[1] - p[1])[0];
+  const dir = t.filter(([a]) => a > c).sort((p, q) => p[0] - q[0])[0];
+  return esq && dir ? dir[1] - esq[0] + 1 : null;
+}
+
+/**
+ * Perímetro "de fita" em cada anel do tronco, medido direto nas silhuetas (sem a suavização da malha,
+ * que achata o pico do busto e do quadril e enche a cintura).
+ * - Só frente e lado (2 direções): elipse com essas larguras.
+ * - Com diagonais (3+ direções): fórmula de Cauchy, π × largura média em todas as direções, que é
+ *   o perímetro do contorno convexo, o mesmo que a fita mede. Frente e costas medem a mesma direção,
+ *   assim como os dois lados e cada par de diagonais opostas; repetições entram na média.
+ * A largura de frente não passa de 10% acima da malha; onde o braço encosta no tronco vale a da malha,
+ * que já descontou o braço e cada diagonal é limitada pela caixa frente × lado.
+ */
+function medirFitas(aneis: Anel[], fotos: FotoExtra[], A: number, n: number, encostado: Set<Anel>) {
+  const passo = A / n;
+  const porDir = new Map<number, Map<number, number[]>>(); // direção (0–179) → nível → larguras (cm)
+  for (const x of fotos) {
+    const dir = ANGULOS[x.pose] % 180;
+    const k = A / (x.sil.base - x.sil.topo + 1);
+    const m = porDir.get(dir) ?? new Map<number, number[]>();
+    for (let i = 0; i < x.sil.niveis.length; i++) {
+      const w = larguraSemBracos(x.sil, i);
+      if (w != null) m.set(i, [...(m.get(i) ?? []), w * k]);
+    }
+    porDir.set(dir, m);
+  }
+  const media = (v: number[]) => v.reduce((p, q) => p + q, 0) / v.length;
+  const alvo = aneis.filter((a) => a.y >= A * 0.4 && a.y <= A * 0.8);
+  for (const a of alvo) {
+    const i = Math.round((1 - a.y / A) * n - 0.5);
+    if (Math.abs(A * (1 - (i + 0.5) / n) - a.y) > passo * 0.25) continue; // anel criado (cabeça)
+    const x0 = Math.min(...a.e.map((e) => e.cx - e.rx)), x1 = Math.max(...a.e.map((e) => e.cx + e.rx));
+    const mx = x1 - x0, mz = 2 * Math.max(...a.e.map((e) => e.rz));
+    const bruta = (d: number) => { const v = porDir.get(d)?.get(i); return v?.length ? media(v) : null; };
+    const wx = encostado.has(a) ? mx : Math.min(bruta(0) ?? mx, mx * 1.1), wz = Math.min(bruta(90) ?? mz, mz * 1.1);
+    const ws = [wx, wz];
+    for (const [d, m] of porDir) {
+      if (d % 90 === 0) continue;
+      const v = m.get(i);
+      if (!v?.length) continue;
+      const r = (d * Math.PI) / 180;
+      ws.push(Math.min(media(v), (wx * Math.abs(Math.cos(r)) + wz * Math.abs(Math.sin(r))) * 1.03));
+    }
+    a.fita = ws.length >= 3 ? Math.PI * media(ws) : perimetroElipse(wx / 2, wz / 2);
+  }
+  // só tira picos isolados (mediana de 3), sem achatar as curvas
+  const com = alvo.filter((a) => a.fita != null);
+  const v = suavizar(com.map((a) => a.fita!));
+  com.forEach((a, k) => { a.fita = v[k]; });
+}
+
+export function montarCorpo(s: Record<Pose, Silhueta>, alturaCm: number, extras: FotoExtra[] = []): Corpo {
   const n = s.frente.niveis.length;
   const esc = (p: Pose) => alturaCm / (s[p].base - s[p].topo + 1);
   const kF = esc('frente'), kC = esc('costas'), kD = esc('direita'), kE = esc('esquerda');
@@ -466,7 +543,8 @@ export function montarCorpo(s: Record<Pose, Silhueta>, alturaCm: number): Corpo 
   }
 
   const po = pescocoEOmbro(aneis, alturaCm);
-  const bracos = acharBracos(s, n, alturaCm, kF, kC, aneis, po.yOmbro);
+  const encostado = new Set<Anel>(); // anéis em que o braço encosta no tronco na foto de frente
+  const bracos = acharBracos(s, n, alturaCm, kF, kC, aneis, po.yOmbro, encostado);
   pernasSemRoupaLarga(aneis);
   // segunda passada, mais suave (tira os degraus entre os anéis)
   for (const qt of [1, 2] as const) {
@@ -477,6 +555,7 @@ export function montarCorpo(s: Record<Pose, Silhueta>, alturaCm: number): Corpo 
     }
   }
   if (po.yP != null) cabecaSuave(aneis, alturaCm, po.yP, po.yOmbro);
+  medirFitas(aneis, [...POSES.map((p) => ({ pose: p, sil: s[p] })), ...extras], alturaCm, n, encostado);
 
   // centraliza o tronco em z
   const tronco = aneis.filter((a) => a.e.length === 1);
@@ -492,6 +571,7 @@ export const perimetroElipse = (a: number, b: number) =>
   Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)));
 
 function perimetroNoAnel(a: Anel): number {
+  if (a.fita) return a.fita;
   if (a.e.length === 1) return perimetroElipse(a.e[0].rx, a.e[0].rz);
   const x0 = Math.min(...a.e.map((e) => e.cx - e.rx)), x1 = Math.max(...a.e.map((e) => e.cx + e.rx));
   return perimetroElipse((x1 - x0) / 2, Math.max(...a.e.map((e) => e.rz)));
@@ -557,9 +637,19 @@ export function gerarMalha(c: Corpo, lados = 32): Malha {
     pos.push(e.cx, y + dy, e.cz);
     for (let k = 0; k < lados; k++) tri(b + k, b + ((k + 1) % lados), centro, [e.cx, y - dy, e.cz]);
   };
-  const tubo = (bruta: { y: number; e: Elipse }[], fundo = 0.5, topo = 3) => {
+  /** Ponta arredondada: anéis que encolhem como um quarto de círculo (sem bico nem quina). */
+  const domo = (s: { y: number; e: Elipse }, dir: number, alto: number) =>
+    [1, 2, 3, 4].map((k) => {
+      const t = (k / 5) * (Math.PI / 2);
+      return { y: s.y + dir * alto * Math.sin(t), e: { ...s.e, rx: s.e.rx * Math.cos(t), rz: s.e.rz * Math.cos(t) } };
+    });
+  type Ponta = { domo?: number; tampa?: number; aberta?: boolean };
+  const tubo = (bruta: { y: number; e: Elipse }[], topo: Ponta = { tampa: 3 }, fundo: Ponta = { tampa: 0.5 }) => {
     if (bruta.length < 2) return;
-    const serie = refinar(bruta);
+    let serie = refinar(bruta);
+    const sobe = Math.sign(serie[0].y - serie[serie.length - 1].y) || 1;
+    if (topo.domo) serie = [...domo(serie[0], sobe, topo.domo).reverse(), ...serie];
+    if (fundo.domo) serie = [...serie, ...domo(serie[serie.length - 1], -sobe, fundo.domo)];
     const bases = serie.map((s) => anel(s.y, s.e));
     for (let j = 0; j + 1 < serie.length; j++) {
       const a = bases[j], b = bases[j + 1];
@@ -571,11 +661,11 @@ export function gerarMalha(c: Corpo, lados = 32): Malha {
       }
     }
     const p = serie[0], u = serie[serie.length - 1];
-    tampa(bases[0], p.y, p.e, Math.sign(p.y - u.y) * Math.min(p.e.rx, topo));
-    tampa(bases[bases.length - 1], u.y, u.e, Math.sign(u.y - p.y) * Math.min(u.e.rx, fundo));
+    if (!topo.aberta) tampa(bases[0], p.y, p.e, sobe * Math.min(p.e.rx, topo.tampa ?? 0.3));
+    if (!fundo.aberta) tampa(bases[bases.length - 1], u.y, u.e, -sobe * Math.min(u.e.rx, fundo.tampa ?? 0.3));
   };
   const tronco = c.aneis.filter((a) => a.e.length === 1).map((a) => ({ y: a.y, e: a.e[0] }));
-  tubo(tronco);
+  tubo(tronco, { tampa: 0.3 }, { tampa: 0.5 });
   const fimTronco = tronco[tronco.length - 1];
   for (const j of [0, 1]) {
     const perna = c.aneis.filter((a) => a.e.length === 2).map((a) => ({ y: a.y, e: a.e[j] }));
@@ -583,13 +673,13 @@ export function gerarMalha(c: Corpo, lados = 32): Malha {
     if (fimTronco && perna.length) {
       const t = fimTronco.e, p0 = perna[0].e;
       const borda = t.cx + Math.sign(p0.cx - t.cx || (j ? 1 : -1)) * t.rx;
-      const rx = Math.max(p0.rx, (Math.abs(borda - p0.cx) + p0.rx) / 2);
+      const rx = Math.max(p0.rx, (Math.abs(borda - p0.cx) + p0.rx) / 2) * 0.98; // fica rente, por dentro do quadril
       const cx = borda - Math.sign(borda - p0.cx) * rx;
-      perna.unshift({ y: fimTronco.y + 3, e: { cx, cz: (p0.cz + t.cz) / 2, rx, rz: Math.max(p0.rz, t.rz * 0.95) } });
+      perna.unshift({ y: fimTronco.y + 0.8, e: { cx, cz: (p0.cz + t.cz) / 2, rx, rz: Math.max(p0.rz, t.rz * 0.92) } });
     }
-    tubo(perna);
+    tubo(perna, { aberta: true }, { tampa: 0.5 }); // a boca de cima fica escondida dentro do tronco
   }
-  for (const b of c.bracos ?? []) tubo(b.map((a) => ({ y: a.y, e: a.e[0] })), 2, 4); // ombro arredondado
+  for (const b of c.bracos ?? []) tubo(b.map((a) => ({ y: a.y, e: a.e[0] })), { domo: 3 }, { domo: 1.5 }); // ombro e mão arredondados
   return { pos: new Float32Array(pos), tris: new Uint32Array(tris) };
 }
 

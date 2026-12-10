@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { apagarCorpo, lerCorpo, lerPerfil, type CorpoSalvo } from '../../lib/armazenamento';
+import { apagarCorpo, apagarFotosDoCorpo, lerCorpo, lerPerfil, type CorpoSalvo } from '../../lib/armazenamento';
 import { medidas, type Corpo } from '../../lib/corpo';
 import { sugerirBiotipo } from '../../lib/perfil';
 import { Corpo3D } from '../../components/Corpo3D';
@@ -11,6 +11,7 @@ export default function MeuCorpo() {
   const { width, height } = useWindowDimensions();
   const [salvo, setSalvo] = useState<CorpoSalvo | null | undefined>(undefined);
   const [biotipo, setBiotipo] = useState<string | undefined>();
+  const [verFotos, setVerFotos] = useState(false);
 
   useFocusEffect(useCallback(() => {
     lerCorpo().then(setSalvo);
@@ -21,7 +22,7 @@ export default function MeuCorpo() {
   if (!salvo) {
     return (
       <View style={s.tela}>
-        <Vazio icone="corpo" titulo="Você ainda não tem um corpo 3D" texto="Tire 4 fotos (frente, costas e os dois lados) e eu monto o modelo.">
+        <Vazio icone="corpo" titulo="Você ainda não tem um corpo 3D" texto="Com 4 a 8 fotos suas eu monto o seu avatar uma vez só, e todas as provas de roupa usam ele.">
           <Botao titulo="Começar" onPress={() => router.replace('/corpo/fotos')} />
         </Vazio>
       </View>
@@ -47,7 +48,7 @@ export default function MeuCorpo() {
           ))}
         </View>
         <Text style={[s.legenda, { textAlign: 'center' }]}>
-          Altura {salvo.alturaCm} cm. As medidas são aproximadas (±5 cm), calculadas pela silhueta.
+          Altura {salvo.alturaCm} cm. Medidas pela silhueta, com erro de até {(salvo.diagonais ?? 0) >= 4 ? '3' : '5'} cm.{(salvo.diagonais ?? 0) < 4 ? ' Com as 4 diagonais ficam mais precisas.' : ''}
         </Text>
         {sugestao && (
           <Text style={[s.corpo, { textAlign: 'center', marginTop: 4 }]}>
@@ -56,17 +57,32 @@ export default function MeuCorpo() {
           </Text>
         )}
       </Cartao>
-      <View style={{ width: lw, gap: 10 }}>
-        <Secao>Fotos usadas</Secao>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          {salvo.fotos.map((u) => (
-            <Image key={u} source={{ uri: u }} style={{ flex: 1, aspectRatio: 0.6, borderRadius: 12, backgroundColor: cor.nude }} resizeMode="cover" />
-          ))}
-        </View>
-      </View>
+      <Cartao style={{ width: lw, gap: 8 }}>
+        <Secao>Suas fotos</Secao>
+        <Text style={s.legenda}>
+          {salvo.fotos.length
+            ? `${salvo.fotos.length} fotos guardadas só neste celular, escondidas. Elas não são usadas nas provas, só servem para refazer o avatar.`
+            : `As fotos foram apagadas. O avatar (feito com ${salvo.qtdFotos ?? 4} fotos) continua aqui.`}
+        </Text>
+        {salvo.fotos.length > 0 && (
+          <>
+            <Botao tipo="texto" titulo={verFotos ? 'Esconder fotos' : 'Mostrar fotos'} onPress={() => setVerFotos((v) => !v)} testID="ver-fotos" />
+            {verFotos && (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {salvo.fotos.map((u) => (
+                  <Image key={u} source={{ uri: u }} style={{ width: (lw - 32 - 24) / 4, aspectRatio: 0.6, borderRadius: 10, backgroundColor: cor.nude }} resizeMode="cover" />
+                ))}
+              </View>
+            )}
+            <Botao tipo="texto" titulo="Apagar só as fotos (manter o avatar)" onPress={() => confirmar('Apagar as fotos? O avatar e as medidas continuam.', async () => {
+              await apagarFotosDoCorpo(); setVerFotos(false); setSalvo(await lerCorpo());
+            })} testID="apagar-fotos" />
+          </>
+        )}
+      </Cartao>
       <View style={{ width: lw, gap: 8 }}>
         <Botao titulo="Refazer com novas fotos" tipo="secundario" onPress={() => router.push('/corpo/fotos')} />
-        <Botao tipo="texto" titulo="Apagar corpo 3D e fotos" onPress={() => confirmar('Apagar o corpo 3D e as 4 fotos?', async () => {
+        <Botao tipo="texto" titulo="Apagar avatar e fotos" onPress={() => confirmar('Apagar o avatar 3D e todas as fotos?', async () => {
           await apagarCorpo(); setSalvo(null);
         })} />
       </View>

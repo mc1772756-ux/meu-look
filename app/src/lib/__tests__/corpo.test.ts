@@ -144,3 +144,16 @@ test('calça balão não engorda o tornozelo', () => {
   const tornozelo = pernas.filter((a) => a.y < alturaCm * 0.12 && a.y > alturaCm * 0.06);
   for (const a of tornozelo) expect(a.e[0].rx).toBeLessThan(coxa * 0.75);
 });
+
+test('fotos extras: diagonal entra na fita, repetição não quebra e medidas seguem plausíveis', () => {
+  const s = silhuetas();
+  const base = medidas(montarCorpo(s, 165));
+  // diagonal "falsa" = a foto de lado (largura dentro da caixa frente × lado)
+  const c = montarCorpo(s, 165, [{ pose: 'frente-direita', sil: s.direita }, { pose: 'frente', sil: s.frente }]);
+  expect(c.aneis.some((a) => a.fita && Number.isFinite(a.fita))).toBe(true);
+  const m = medidas(c);
+  for (const k of ['busto', 'cintura', 'quadril'] as const) {
+    expect(m[k]).toBeGreaterThan(0);
+    expect(Math.abs(m[k] - base[k]) / base[k]).toBeLessThan(0.2);
+  }
+});
