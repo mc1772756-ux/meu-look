@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import { Canvas, Vertices } from '@shopify/react-native-skia';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { gerarMalha, projetar, type Corpo } from '../lib/corpo';
-import { Chip, cor } from './ui';
+import { Chip, cor, s, sombra } from './ui';
 
 /** Corpo 3D girável: arraste para os lados para girar, para cima/baixo para inclinar. */
 export function Corpo3D({ corpo, largura, altura }: { corpo: Corpo; largura: number; altura: number }) {
@@ -43,14 +43,14 @@ export function Corpo3D({ corpo, largura, altura }: { corpo: Corpo; largura: num
   return (
     <View style={{ alignItems: 'center', gap: 8 }}>
       <GestureDetector gesture={pan}>
-        <View testID="corpo3d" style={{ width: largura, height: altura, borderRadius: 20, backgroundColor: '#fff', borderWidth: 1, borderColor: cor.linha, overflow: 'hidden' }}>
+        <View testID="corpo3d" style={{ width: largura, height: altura, borderRadius: 20, backgroundColor: cor.cartao, overflow: 'hidden', ...sombra }}>
           <Canvas style={{ width: largura, height: altura }}>
             {pontos.length > 0 && <Vertices vertices={pontos} colors={cores} mode="triangles" />}
           </Canvas>
         </View>
       </GestureDetector>
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-        <Text style={{ color: cor.suave, fontSize: 12 }}>Arraste para girar</Text>
+        <Text style={s.legenda}>Arraste para girar</Text>
         <Chip titulo={girando ? '⏸ Parar' : '↻ Girar sozinho'} ativo={girando} onPress={() => setGirando((g) => !g)} />
         <Chip titulo="Frente" ativo={false} onPress={() => { setGirando(false); setGiro(0); setIncl(0.08); }} />
         <Chip titulo="Lado" ativo={false} onPress={() => { setGirando(false); setGiro(Math.PI / 2); setIncl(0.08); }} />

@@ -8,7 +8,7 @@ import {
 } from '../../lib/corpo';
 import { bitmapParaImagem, decodificar, reduzir, lerPixels, paraJpeg, type Bitmap } from '../../lib/imagem';
 import { LIMITES, lerAltura } from '../../lib/perfil';
-import { Botao, cor, pegarImagem, s } from '../../components/ui';
+import { Aviso, Botao, BotaoIcone, Cartao, Secao, cor, pegarImagem, s } from '../../components/ui';
 
 const LADO_ANALISE = 480;
 
@@ -99,27 +99,28 @@ export default function FotosCorpo() {
 
   if (etapa === 'dicas') {
     return (
-      <ScrollView style={s.tela} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40, maxWidth: 640, width: '100%', alignSelf: 'center' }}>
+      <ScrollView style={s.tela} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40, maxWidth: 640, width: '100%', alignSelf: 'center' }}>
         <Text style={[s.vazioTitulo, { textAlign: 'center' }]}>Como tirar as fotos</Text>
         <Text style={[s.vazioTexto]}>
           Vou precisar de 4 fotos suas: de frente, de costas, do lado direito e do lado esquerdo. Com elas eu meço sua silhueta e monto o corpo 3D. As fotos ficam só no seu celular.
         </Text>
-        {DICAS.map(([e, t, d]) => (
-          <View key={t} style={{ flexDirection: 'row', gap: 12, backgroundColor: '#fff', padding: 12, borderRadius: 14, borderWidth: 1, borderColor: cor.linha }}>
-            <Text style={{ fontSize: 26 }}>{e}</Text>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontWeight: '700', color: cor.texto }}>{t}</Text>
-              <Text style={{ color: cor.suave, marginTop: 2, lineHeight: 19 }}>{d}</Text>
+        <Cartao style={{ gap: 14 }}>
+          {DICAS.map(([, t, d], i) => (
+            <View key={t} style={{ flexDirection: 'row', gap: 14 }}>
+              <Text style={[s.display, { color: cor.amora, width: 28, fontSize: 20 }]}>{String(i + 1).padStart(2, '0')}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={s.corpoForte}>{t}</Text>
+                <Text style={[s.legenda, { marginTop: 2 }]}>{d}</Text>
+              </View>
             </View>
-          </View>
-        ))}
-        <Text style={s.titulo}>As 4 poses</Text>
+          ))}
+        </Cartao>
+        <Secao style={{ marginTop: 6 }}>As 4 poses</Secao>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {POSES.map((p) => (
-            <View key={p} style={{ width: (largura - 8) / 2, backgroundColor: cor.rosaClaro, borderRadius: 14, padding: 10 }}>
-              <Text style={{ fontSize: 22 }}>{POSE_INFO[p].emoji}</Text>
-              <Text style={{ fontWeight: '700', color: cor.texto }}>{POSE_INFO[p].titulo}</Text>
-              <Text style={{ color: cor.texto, fontSize: 12, marginTop: 2 }}>{POSE_INFO[p].texto}</Text>
+            <View key={p} style={{ width: (largura - 8) / 2, backgroundColor: cor.amoraClaro, borderRadius: 16, padding: 12 }}>
+              <Text style={s.corpoForte}>{POSE_INFO[p].titulo}</Text>
+              <Text style={[s.legenda, { color: cor.texto, marginTop: 2 }]}>{POSE_INFO[p].texto}</Text>
             </View>
           ))}
         </View>
@@ -134,8 +135,8 @@ export default function FotosCorpo() {
         <Text style={s.titulo}>Sua altura (cm)</Text>
         <TextInput testID="altura-corpo" value={altura} onChangeText={setAltura} keyboardType="decimal-pad" placeholder="ex.: 165"
           placeholderTextColor={cor.suave} maxLength={5}
-          style={{ backgroundColor: '#fff', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: cor.linha, color: cor.texto }} />
-        <Text style={{ color: cor.suave, fontSize: 12 }}>É ela que dá a escala do corpo: as medidas saem em centímetros.</Text>
+          accessibilityLabel="Sua altura em centímetros" style={s.campo} />
+        <Text style={s.legenda}>É ela que dá a escala do corpo: as medidas saem em centímetros.</Text>
       </View>
 
       {POSES.map((p) => {
@@ -144,9 +145,9 @@ export default function FotosCorpo() {
         let pw = largura * 0.45, ph = pw * 1.6;
         if (f) ph = (pw * f.bmp.h) / f.bmp.w;
         return (
-          <View key={p} testID={`pose-${p}`} style={{ backgroundColor: '#fff', borderRadius: 18, padding: 12, gap: 8, borderWidth: 1, borderColor: f?.sil && !f.avisos.length ? cor.rosa : cor.linha }}>
-            <Text style={{ fontWeight: '800', color: cor.texto, fontSize: 16 }}>{info.emoji} {info.titulo}</Text>
-            <Text style={{ color: cor.suave }}>{info.texto}</Text>
+          <View key={p} testID={`pose-${p}`} style={[s.cartao, { gap: 10, borderWidth: 2, borderColor: f?.sil && !f.avisos.length ? cor.ok : 'transparent' }]}>
+            <Text accessibilityRole="header" style={[s.display, { fontSize: 19 }]}>{info.titulo}</Text>
+            <Text style={s.legenda}>{info.texto}</Text>
             {f ? (
               <View style={{ flexDirection: 'row', gap: 12 }}>
                 <Canvas style={{ width: pw, height: ph, borderRadius: 12 }}>
@@ -154,23 +155,23 @@ export default function FotosCorpo() {
                   {f.mascara && <SkiaImage image={f.mascara} x={0} y={0} width={pw} height={ph} fit="fill" opacity={0.55} />}
                 </Canvas>
                 <View style={{ flex: 1, gap: 8 }}>
-                  <Text style={{ color: cor.texto, fontSize: 13 }}>
+                  <Text style={[s.legenda, { color: cor.texto }]}>
                     Em rosa está o que eu reconheci como você. Se pegou parte do fundo ou faltou um pedaço, ajuste:
                   </Text>
                   <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-                    <Botao tipo="secundario" titulo="−" onPress={() => ajustar(p, -2)} style={{ width: 44 }} />
-                    <Text style={{ flex: 1, textAlign: 'center', color: cor.texto, fontSize: 12 }}>Sensibilidade {f.tol}</Text>
-                    <Botao tipo="secundario" titulo="+" onPress={() => ajustar(p, 2)} style={{ width: 44 }} />
+                    <BotaoIcone icone="menos" rotulo="Diminuir sensibilidade" onPress={() => ajustar(p, -2)} />
+                    <Text style={[s.legenda, { flex: 1, textAlign: 'center', color: cor.texto }]}>Sensibilidade {f.tol}</Text>
+                    <BotaoIcone icone="mais" rotulo="Aumentar sensibilidade" onPress={() => ajustar(p, 2)} />
                   </View>
-                  {f.avisos.map((a) => <Text key={a} style={{ color: '#B3261E', fontSize: 12 }}>⚠️ {a}</Text>)}
-                  {!f.avisos.length && <Text style={{ color: cor.rosa, fontWeight: '600', fontSize: 13 }}>✓ Silhueta ok</Text>}
+                  {f.avisos.map((a) => <Aviso key={a} tipo="erro" texto={a} />)}
+                  {!f.avisos.length && <Aviso texto="Silhueta ok" />}
                   <Botao tipo="texto" titulo="Trocar foto" onPress={() => escolher(p, 'galeria')} />
                 </View>
               </View>
             ) : (
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Botao titulo="Tirar foto" style={{ flex: 1 }} onPress={() => escolher(p, 'camera')} />
-                <Botao tipo="secundario" titulo="Galeria" style={{ flex: 1 }} onPress={() => escolher(p, 'galeria')} testID={`galeria-${p}`} />
+                <Botao icone="camera" titulo="Tirar foto" style={{ flex: 1, paddingHorizontal: 10 }} onPress={() => escolher(p, 'camera')} />
+                <Botao icone="galeria" tipo="secundario" titulo="Galeria" style={{ flex: 1, paddingHorizontal: 10 }} onPress={() => escolher(p, 'galeria')} testID={`galeria-${p}`} />
               </View>
             )}
             {ocupado === p && <ActivityIndicator color={cor.rosa} />}
@@ -178,8 +179,8 @@ export default function FotosCorpo() {
         );
       })}
 
-      {!!erro && <Text style={{ color: '#B3261E' }}>{erro}</Text>}
-      {!alturaOk && <Text style={{ color: cor.suave, textAlign: 'center' }}>Informe sua altura para gerar o corpo.</Text>}
+      <Aviso tipo="erro" texto={erro} />
+      {!alturaOk && <Text style={[s.legenda, { textAlign: 'center' }]}>Informe sua altura para gerar o corpo.</Text>}
       <Botao titulo={ocupado === 'gerar' ? 'Montando…' : `Gerar corpo 3D (${prontas}/4 fotos)`}
         desativado={!alturaOk || prontas < 4 || !!ocupado} onPress={gerar} testID="gerar-corpo" />
       <Botao tipo="texto" titulo="Ver as instruções de novo" onPress={() => setEtapa('dicas')} />

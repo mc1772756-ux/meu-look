@@ -5,7 +5,7 @@ import { apagarCorpo, lerCorpo, lerPerfil, type CorpoSalvo } from '../../lib/arm
 import { medidas, type Corpo } from '../../lib/corpo';
 import { sugerirBiotipo } from '../../lib/perfil';
 import { Corpo3D } from '../../components/Corpo3D';
-import { Botao, Vazio, confirmar, cor, s } from '../../components/ui';
+import { Botao, Cartao, Secao, Vazio, confirmar, cor, s } from '../../components/ui';
 
 export default function MeuCorpo() {
   const { width, height } = useWindowDimensions();
@@ -21,7 +21,7 @@ export default function MeuCorpo() {
   if (!salvo) {
     return (
       <View style={s.tela}>
-        <Vazio emoji="🧍‍♀️" titulo="Você ainda não tem um corpo 3D" texto="Tire 4 fotos (frente, costas e os dois lados) e eu monto o modelo.">
+        <Vazio icone="corpo" titulo="Você ainda não tem um corpo 3D" texto="Tire 4 fotos (frente, costas e os dois lados) e eu monto o modelo.">
           <Botao titulo="Começar" onPress={() => router.replace('/corpo/fotos')} />
         </Vazio>
       </View>
@@ -36,31 +36,31 @@ export default function MeuCorpo() {
   return (
     <ScrollView style={s.tela} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40, alignItems: 'center' }}>
       <Corpo3D corpo={corpo} largura={lw} altura={lh} />
-      <View style={{ width: lw, backgroundColor: '#fff', borderRadius: 18, padding: 14, gap: 6, borderWidth: 1, borderColor: cor.linha }}>
-        <Text style={s.titulo}>Medidas estimadas</Text>
+      <Cartao style={{ width: lw, gap: 10 }}>
+        <Secao>Medidas estimadas</Secao>
         <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
           {([['Busto', m.busto], ['Cintura', m.cintura], ['Quadril', m.quadril]] as const).map(([n, v]) => (
             <View key={n} style={{ alignItems: 'center' }}>
-              <Text testID={`medida-${n}`} style={{ fontSize: 22, fontWeight: '800', color: cor.texto }}>{v || '—'}</Text>
-              <Text style={{ color: cor.suave, fontSize: 12 }}>{n} (cm)</Text>
+              <Text testID={`medida-${n}`} style={[s.display, { fontSize: 30, lineHeight: 36 }]}>{v || '—'}</Text>
+              <Text style={s.legenda}>{n} (cm)</Text>
             </View>
           ))}
         </View>
-        <Text style={{ color: cor.suave, fontSize: 12, textAlign: 'center' }}>
+        <Text style={[s.legenda, { textAlign: 'center' }]}>
           Altura {salvo.alturaCm} cm. As medidas são aproximadas (±5 cm), calculadas pela silhueta.
         </Text>
         {sugestao && (
-          <Text style={{ color: cor.texto, textAlign: 'center', marginTop: 4 }}>
-            Biotipo pelas medidas: <Text style={{ fontWeight: '800' }}>{sugestao}</Text>
+          <Text style={[s.corpo, { textAlign: 'center', marginTop: 4 }]}>
+            Biotipo pelas medidas: <Text style={{ fontFamily: 'Manrope_700Bold', color: cor.amora }}>{sugestao}</Text>
             {biotipo && biotipo !== sugestao ? ` (no perfil: ${biotipo})` : ''}
           </Text>
         )}
-      </View>
-      <View style={{ width: lw, gap: 6 }}>
-        <Text style={s.titulo}>Fotos usadas</Text>
+      </Cartao>
+      <View style={{ width: lw, gap: 10 }}>
+        <Secao>Fotos usadas</Secao>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {salvo.fotos.map((u) => (
-            <Image key={u} source={{ uri: u }} style={{ flex: 1, aspectRatio: 0.6, borderRadius: 10, backgroundColor: cor.nude }} resizeMode="cover" />
+            <Image key={u} source={{ uri: u }} style={{ flex: 1, aspectRatio: 0.6, borderRadius: 12, backgroundColor: cor.nude }} resizeMode="cover" />
           ))}
         </View>
       </View>

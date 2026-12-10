@@ -4,10 +4,10 @@ import { router } from 'expo-router';
 import { Canvas, Image as SkiaImage, type SkImage } from '@shopify/react-native-skia';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { adicionarPeca, salvarImagem } from '../../lib/armazenamento';
-import { CORES, EMOJI, GRUPOS, TIPOS, type Grupo } from '../../lib/guardaRoupa';
+import { CORES, GRUPOS, TIPOS, type Grupo } from '../../lib/guardaRoupa';
 import { aparar, removerFundo, suavizarBorda } from '../../lib/recorte';
 import { abrirReduzida, bitmapParaImagem, lerPixels, paraPng, pincel, type Bitmap } from '../../lib/imagem';
-import { Botao, Chip, cor, pegarImagem, s } from '../../components/ui';
+import { Aviso, Botao, BotaoIcone, Chip, Secao, Vazio, cor, pegarImagem, s } from '../../components/ui';
 
 const LADO_MAX = 1024;
 
@@ -92,72 +92,70 @@ export default function NovaPeca() {
 
   if (!orig) {
     return (
-      <View style={[s.tela, { padding: 24, gap: 12, justifyContent: 'center' }]}>
-        <Text style={{ fontSize: 40, textAlign: 'center' }}>📸</Text>
-        <Text style={[s.vazioTitulo, { textAlign: 'center' }]}>Foto da roupa</Text>
-        <Text style={[s.vazioTexto, { marginBottom: 12 }]}>
-          Dica: roupa esticada sobre um fundo liso e de cor diferente da peça, com boa luz.
-        </Text>
-        <Botao titulo="Tirar foto" onPress={() => escolher('camera')} />
-        <Botao tipo="secundario" titulo="Escolher da galeria" onPress={() => escolher('galeria')} testID="galeria-peca" />
-        {ocupado && <ActivityIndicator color={cor.rosa} />}
-        {!!erro && <Text style={{ color: '#B3261E', textAlign: 'center' }}>{erro}</Text>}
+      <View style={[s.tela, { justifyContent: 'center' }]}>
+        <Vazio icone="camera" titulo="Foto da roupa"
+          texto="Estique a peça sobre um fundo liso, de cor diferente dela, com boa luz. Eu tiro o fundo para você.">
+          <Botao icone="camera" titulo="Tirar foto" onPress={() => escolher('camera')} />
+          <Botao icone="galeria" tipo="secundario" titulo="Escolher da galeria" onPress={() => escolher('galeria')} testID="galeria-peca" />
+          {ocupado && <ActivityIndicator color={cor.amora} />}
+          <Aviso tipo="erro" texto={erro} />
+        </Vazio>
       </View>
     );
   }
 
   return (
-    <ScrollView style={s.tela} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40 }}>
+    <ScrollView style={s.tela} contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: 40, maxWidth: 640, width: '100%', alignSelf: 'center' }}>
       <View style={{ alignItems: 'center' }}>
         <GestureDetector gesture={pan}>
-          <View testID="quadro-recorte" style={{ width: cw, height: ch, borderRadius: 16, overflow: 'hidden', backgroundColor: cor.nude }}>
+          <View testID="quadro-recorte" accessibilityLabel="Foto da peça. Passe o dedo para apagar ou restaurar partes." style={{ width: cw, height: ch, borderRadius: 20, overflow: 'hidden', backgroundColor: cor.nude }}>
             <Canvas style={{ width: cw, height: ch }}>
               {img && <SkiaImage image={img} x={0} y={0} width={cw} height={ch} fit="fill" />}
             </Canvas>
           </View>
         </GestureDetector>
-        <Text style={{ color: cor.suave, fontSize: 12, marginTop: 6 }}>
+        <Text style={[s.legenda, { marginTop: 8, textAlign: 'center' }]}>
           Passe o dedo para {modo === 'apagar' ? 'apagar sobras do fundo' : 'trazer de volta partes da peça'}.
         </Text>
       </View>
 
       <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-        <Chip titulo="🧽 Apagar" ativo={modo === 'apagar'} onPress={() => setModo('apagar')} />
-        <Chip titulo="🖌️ Restaurar" ativo={modo === 'restaurar'} onPress={() => setModo('restaurar')} />
+        <Chip titulo="Apagar fundo" ativo={modo === 'apagar'} onPress={() => setModo('apagar')} />
+        <Chip titulo="Restaurar" ativo={modo === 'restaurar'} onPress={() => setModo('restaurar')} />
         {[10, 18, 32].map((r, i) => (
           <Chip key={r} titulo={['Fino', 'Médio', 'Grosso'][i]} ativo={raio === r} onPress={() => setRaio(r)} />
         ))}
       </View>
 
       <View style={{ gap: 8 }}>
-        <Text style={s.titulo}>Recorte automático</Text>
+        <Secao>Recorte automático</Secao>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Botao tipo="secundario" titulo="−" onPress={() => setTol((t) => Math.max(0, t - 4))} style={{ width: 48 }} />
-          <Text style={{ flex: 1, textAlign: 'center', color: cor.texto }}>
+          <BotaoIcone icone="menos" rotulo="Diminuir tolerância" onPress={() => setTol((t) => Math.max(0, t - 4))} />
+          <Text style={[s.corpo, { flex: 1, textAlign: 'center' }]}>
             {tol < 0 ? 'Desligado' : `Tolerância ${tol}`}
           </Text>
-          <Botao tipo="secundario" titulo="+" onPress={() => setTol((t) => Math.min(60, Math.max(0, t) + 4))} style={{ width: 48 }} />
+          <BotaoIcone icone="mais" rotulo="Aumentar tolerância" onPress={() => setTol((t) => Math.min(60, Math.max(0, t) + 4))} />
         </View>
         <Botao tipo="texto" titulo={tol < 0 ? 'Ligar recorte automático' : 'Desfazer recorte (foto inteira)'}
           onPress={() => setTol((t) => (t < 0 ? 18 : -1))} />
       </View>
 
       <View style={{ gap: 8 }}>
-        <Text style={s.titulo}>Grupo</Text>
+        <Secao>Grupo</Secao>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          {GRUPOS.map((c) => <Chip key={c} titulo={`${EMOJI[c]} ${c}`} ativo={categoria === c}
+          {GRUPOS.map((c) => <Chip key={c} titulo={c} ativo={categoria === c}
             onPress={() => { setCategoria(c); setTipo(undefined); }} />)}
         </View>
       </View>
       <View style={{ gap: 8 }}>
-        <Text style={s.titulo}>Tipo</Text>
+        <Secao>Tipo</Secao>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           {TIPOS[categoria].map((t) => <Chip key={t} titulo={t} ativo={tipo === t}
             onPress={() => setTipo((x) => (x === t ? undefined : t))} />)}
         </View>
       </View>
       <View style={{ gap: 8 }}>
-        <Text style={s.titulo}>Cor (pode marcar mais de uma)</Text>
+        <Secao>Cor · pode marcar mais de uma</Secao>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           {CORES.map((c) => <Chip key={c.nome} titulo={c.nome} ativo={cores.includes(c.nome)}
             onPress={() => setCores((v) => (v.includes(c.nome) ? v.filter((x) => x !== c.nome) : [...v, c.nome]))} />)}
@@ -165,9 +163,9 @@ export default function NovaPeca() {
       </View>
       <TextInput placeholder="Nome (opcional), ex.: vestido floral" placeholderTextColor={cor.suave}
         value={nome} onChangeText={setNome} maxLength={40}
-        style={{ backgroundColor: '#fff', borderRadius: 12, padding: 12, borderWidth: 1, borderColor: cor.linha, color: cor.texto }} />
+        accessibilityLabel="Nome da peça (opcional)" style={s.campo} />
 
-      {!!erro && <Text style={{ color: '#B3261E' }}>{erro}</Text>}
+      <Aviso tipo="erro" texto={erro} />
       <Botao titulo={ocupado ? 'Salvando…' : 'Salvar no guarda-roupa'} onPress={salvar} desativado={ocupado} testID="salvar-peca" />
       <Botao tipo="texto" titulo="Trocar foto" onPress={() => { setOrig(null); setImg(null); }} />
     </ScrollView>

@@ -1,15 +1,26 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { cor } from '../components/ui';
+import { useFonts } from 'expo-font';
+import { Fraunces_400Regular_Italic, Fraunces_600SemiBold } from '@expo-google-fonts/fraunces';
+import { Manrope_400Regular, Manrope_600SemiBold, Manrope_700Bold } from '@expo-google-fonts/manrope';
+import { cor, fonte } from '../components/ui';
 
 export default function Raiz() {
+  const [fontesOk, erroFontes] = useFonts({
+    Fraunces_400Regular_Italic, Fraunces_600SemiBold, Manrope_400Regular, Manrope_600SemiBold, Manrope_700Bold,
+  });
+  // sem as fontes o app ainda funciona (cai na fonte do sistema); só espera enquanto carregam
+  if (!fontesOk && !erroFontes) return <View style={{ flex: 1, backgroundColor: cor.fundo }} />;
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <StatusBar style="dark" />
       <Stack screenOptions={{
-        headerStyle: { backgroundColor: cor.fundo }, headerTintColor: cor.rosa,
-        headerTitleStyle: { color: cor.texto, fontWeight: '700' }, contentStyle: { backgroundColor: cor.fundo },
+        headerStyle: { backgroundColor: cor.fundo }, headerTintColor: cor.amora, headerShadowVisible: false,
+        headerTitleStyle: { color: cor.texto, fontFamily: fonte.display, fontSize: 20 },
+        headerBackButtonDisplayMode: 'minimal', contentStyle: { backgroundColor: cor.fundo },
       }}>
         <Stack.Screen name="(abas)" options={{ headerShown: false }} />
         <Stack.Screen name="peca/nova" options={{ title: 'Nova peça', presentation: 'modal' }} />

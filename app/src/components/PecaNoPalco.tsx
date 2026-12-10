@@ -33,7 +33,7 @@ export function PecaNoPalco({ camada, peca, palcoW, selecionada, onSelecionar, o
         style={{
           position: 'absolute', left: camada.x - w / 2, top: camada.y - h / 2, width: w, height: h,
           transform: [{ rotate: `${camada.rotacao}rad` }],
-          borderWidth: selecionada ? 1.5 : 0, borderColor: cor.rosa, borderStyle: 'dashed', borderRadius: 6,
+          borderWidth: selecionada ? 2 : 0, borderColor: cor.amora, borderStyle: 'dashed', borderRadius: 6,
         }}>
         <Image source={{ uri: peca.uri }} style={{ width: '100%', height: '100%' }} resizeMode="stretch" />
       </View>

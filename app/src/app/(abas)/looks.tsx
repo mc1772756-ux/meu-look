@@ -3,7 +3,7 @@ import { FlatList, Image, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { apagarLook, listarLooks, type Look } from '../../lib/armazenamento';
 import { compartilhar } from '../../lib/compartilhar';
-import { Botao, Vazio, confirmar, cor, s } from '../../components/ui';
+import { BotaoIcone, Vazio, confirmar, cor, s, sombra } from '../../components/ui';
 
 export default function Looks() {
   const [looks, setLooks] = useState<Look[]>([]);
@@ -14,7 +14,7 @@ export default function Looks() {
   if (!looks.length) {
     return (
       <View style={s.tela}>
-        <Vazio emoji="✨" titulo="Nenhum look salvo" texto="Monte uma combinação no Provador e toque em “Salvar look”." />
+        <Vazio icone="brilho" titulo="Nenhum look salvo ainda" texto="Monte uma combinação no Provador e toque em “Salvar look”." />
       </View>
     );
   }
@@ -27,14 +27,14 @@ export default function Looks() {
       contentContainerStyle={{ padding: 16, gap: 12 }}
       columnWrapperStyle={{ gap: 12 }}
       renderItem={({ item }) => (
-        <View style={{ width: lado, backgroundColor: cor.cartao, borderRadius: 18, overflow: 'hidden', borderWidth: 1, borderColor: cor.linha }}>
-          <Image source={{ uri: item.uri }} style={{ width: lado, height: lado * 1.3, backgroundColor: cor.nude }} resizeMode="cover" />
-          <Text style={{ color: cor.suave, fontSize: 12, paddingHorizontal: 10, paddingTop: 8 }}>
-            {new Date(item.criadoEm).toLocaleDateString('pt-BR')} · {item.pecas.length} peça(s)
+        <View style={[{ width: lado, backgroundColor: cor.cartao, borderRadius: 20 }, sombra]}>
+          <Image source={{ uri: item.uri }} style={{ width: lado, height: lado * 1.3, backgroundColor: cor.nude, borderTopLeftRadius: 20, borderTopRightRadius: 20 }} resizeMode="cover" />
+          <Text style={[s.legenda, { paddingHorizontal: 12, paddingTop: 10 }]}>
+            {new Date(item.criadoEm).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} · {item.pecas.length} {item.pecas.length === 1 ? 'peça' : 'peças'}
           </Text>
-          <View style={{ flexDirection: 'row' }}>
-            <Botao tipo="texto" titulo="Compartilhar" style={{ flex: 1.7, paddingHorizontal: 0 }} onPress={() => compartilhar(item.uri)} />
-            <Botao tipo="texto" titulo="Apagar" style={{ flex: 1, paddingHorizontal: 0 }} onPress={() => confirmar('Apagar este look?', async () => {
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', padding: 10, gap: 8 }}>
+            <BotaoIcone icone="compartilhar" rotulo="Compartilhar look" onPress={() => compartilhar(item.uri)} />
+            <BotaoIcone icone="lixeira" rotulo="Apagar look" onPress={() => confirmar('Apagar este look?', async () => {
               await apagarLook(item.id); setLooks(await listarLooks());
             })} />
           </View>

@@ -12,7 +12,7 @@ import { abrirReduzida, comporLook, larguraBase, paraJpeg, paraPng } from '../..
 import { compartilhar } from '../../lib/compartilhar';
 import { posicaoNoProvador } from '../../lib/guardaRoupa';
 import { PecaNoPalco } from '../../components/PecaNoPalco';
-import { Botao, Vazio, cor, pegarImagem, s } from '../../components/ui';
+import { Aviso, Botao, Icone, Secao, Vazio, cor, pegarImagem, s, sombra } from '../../components/ui';
 
 async function carregarSkia(uri: string): Promise<SkImage | undefined> {
   const d = await Skia.Data.fromURI(uri);
@@ -86,7 +86,7 @@ export default function Provador() {
       const look = comporLook(fotoImg, pw, camadas, imgs);
       const uri = await salvarImagem(paraPng(look));
       await adicionarLook({ uri, pecas: camadas.map((c) => c.pecaId) });
-      setAviso('Look salvo! ✨ Veja na aba Looks.');
+      setAviso('Look salvo! Veja na aba Looks.');
       return uri;
     } catch (e) { setAviso((e as Error).message); } finally { setOcupado(false); }
   }
@@ -96,10 +96,10 @@ export default function Provador() {
   if (!foto) {
     return (
       <View style={s.tela}>
-        <Vazio emoji="🪞" titulo="Comece com uma foto sua"
+        <Vazio icone="espelho" titulo="Comece com uma foto sua"
           texto="De corpo inteiro, de frente, com os braços um pouco afastados do corpo e roupa justa. Fica tudo só no seu celular.">
-          <Botao titulo="Tirar foto" onPress={() => novaFoto('camera')} />
-          <Botao tipo="secundario" titulo="Escolher da galeria" onPress={() => novaFoto('galeria')} testID="galeria-foto" />
+          <Botao icone="camera" titulo="Tirar foto" onPress={() => novaFoto('camera')} />
+          <Botao icone="galeria" tipo="secundario" titulo="Escolher da galeria" onPress={() => novaFoto('galeria')} testID="galeria-foto" />
           {ocupado && <ActivityIndicator color={cor.rosa} />}
         </Vazio>
       </View>
@@ -108,9 +108,9 @@ export default function Provador() {
 
   const selecionada = camadas.find((c) => c.id === sel);
   return (
-    <ScrollView style={s.tela} contentContainerStyle={{ alignItems: 'center', paddingVertical: 12, gap: 12 }}>
+    <ScrollView style={s.tela} contentContainerStyle={{ alignItems: 'center', paddingTop: 4, paddingBottom: 28, gap: 16 }}>
       <Pressable onPress={() => setSel(null)} accessible={false}>
-        <View testID="palco" style={{ width: pw, height: ph, borderRadius: 20, overflow: 'hidden', backgroundColor: cor.nude }}>
+        <View testID="palco" style={[{ width: pw, height: ph, borderRadius: 24, overflow: 'hidden', backgroundColor: cor.nude }, sombra]}>
           <Image source={{ uri: foto.uri }} style={{ width: pw, height: ph }} />
           {camadas.map((c) => porId[c.pecaId] && (
             <PecaNoPalco key={c.id} camada={c} peca={porId[c.pecaId]} palcoW={pw}
@@ -122,41 +122,42 @@ export default function Provador() {
       <View style={{ width: maxW, gap: 10 }}>
         {selecionada ? (
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Botao tipo="secundario" titulo="⬆ Frente" style={{ flex: 1 }} onPress={() => setCamadas((c) => trazerFrente(c, selecionada.id))} />
-            <Botao tipo="secundario" titulo="⬇ Trás" style={{ flex: 1 }} onPress={() => setCamadas((c) => enviarTras(c, selecionada.id))} />
-            <Botao tipo="secundario" titulo="✕ Tirar" style={{ flex: 1 }} onPress={() => { setCamadas((c) => remover(c, selecionada.id)); setSel(null); }} />
+            <Botao tipo="secundario" icone="cima" titulo="Frente" style={{ flex: 1, paddingHorizontal: 8 }} onPress={() => setCamadas((c) => trazerFrente(c, selecionada.id))} />
+            <Botao tipo="secundario" icone="baixo" titulo="Trás" style={{ flex: 1, paddingHorizontal: 8 }} onPress={() => setCamadas((c) => enviarTras(c, selecionada.id))} />
+            <Botao tipo="secundario" icone="fechar" titulo="Tirar" style={{ flex: 1, paddingHorizontal: 8 }} onPress={() => { setCamadas((c) => remover(c, selecionada.id)); setSel(null); }} />
           </View>
         ) : (
-          <Text style={{ color: cor.suave, textAlign: 'center', fontSize: 13 }}>
+          <Text style={[s.legenda, { textAlign: 'center' }]}>
             {camadas.length ? 'Arraste para mover · use dois dedos para aumentar e girar' : 'Toque numa peça abaixo para vestir'}
           </Text>
         )}
 
-        <Text style={s.titulo}>Seu guarda-roupa</Text>
+        <Secao style={{ marginTop: 4 }}>Seu guarda-roupa</Secao>
         {pecas.length ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 4 }}>
             {pecas.map((p) => (
               <Pressable key={p.id} testID={`vestir-${p.id}`} accessibilityLabel={`Vestir ${p.nome || p.tipo || p.categoria}`}
                 onPress={() => vestir(p)}
-                style={{ width: 78, height: 96, backgroundColor: '#fff', borderRadius: 14, padding: 6, borderWidth: 1, borderColor: cor.linha }}>
+                accessibilityRole="button" style={[{ width: 84, height: 104, backgroundColor: cor.cartao, borderRadius: 16, padding: 8 }, sombra]}>
                 <Image source={{ uri: p.uri }} style={{ flex: 1 }} resizeMode="contain" />
               </Pressable>
             ))}
-            <Pressable onPress={() => router.push('/peca/nova')} accessibilityLabel="Adicionar peça"
-              style={{ width: 78, height: 96, borderRadius: 14, borderWidth: 1.5, borderStyle: 'dashed', borderColor: cor.rosa, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ color: cor.rosa, fontSize: 28 }}>+</Text>
+            <Pressable onPress={() => router.push('/peca/nova')} accessibilityRole="button" accessibilityLabel="Adicionar peça"
+              style={{ width: 84, height: 104, borderRadius: 16, borderWidth: 1.5, borderStyle: 'dashed', borderColor: cor.amora, alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+              <Icone nome="mais" cor={cor.amora} traco={2} />
+              <Text style={[s.legenda, { color: cor.amora, fontFamily: 'Manrope_600SemiBold' }]}>Nova</Text>
             </Pressable>
           </ScrollView>
         ) : (
-          <Botao tipo="secundario" titulo="Adicionar primeira peça" onPress={() => router.push('/peca/nova')} />
+          <Botao tipo="secundario" icone="mais" titulo="Adicionar primeira peça" onPress={() => router.push('/peca/nova')} />
         )}
 
-        {!!aviso && <Text style={{ color: cor.rosa, textAlign: 'center', fontWeight: '600' }}>{aviso}</Text>}
+        <Aviso texto={aviso} tipo={aviso.startsWith('Look salvo') ? 'ok' : 'erro'} />
         <Botao titulo={ocupado ? 'Salvando…' : 'Salvar look'} desativado={ocupado || !camadas.length} onPress={salvarLook} testID="salvar-look" />
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Botao tipo="texto" titulo="Compartilhar" style={{ flex: 1 }} desativado={ocupado || !camadas.length}
+          <Botao tipo="texto" icone="compartilhar" titulo="Compartilhar" style={{ flex: 1 }} desativado={ocupado || !camadas.length}
             onPress={async () => { const u = await salvarLook(); if (u) compartilhar(u); }} />
-          <Botao tipo="texto" titulo="Trocar minha foto" style={{ flex: 1 }} onPress={() => novaFoto('galeria')} />
+          <Botao tipo="texto" icone="camera" titulo="Trocar foto" style={{ flex: 1 }} onPress={() => novaFoto('galeria')} />
         </View>
       </View>
     </ScrollView>
