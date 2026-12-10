@@ -21,8 +21,9 @@ function mediana(v: number[]): number {
   const s = [...v].sort((a, b) => a - b);
   return s[Math.floor(s.length / 2)] ?? 0;
 }
-const dist = (r: number, g: number, b: number, c: number[]) =>
-  (Math.sqrt((r - c[0]) ** 2 + (g - c[1]) ** 2 + (b - c[2]) ** 2) / 441.673) * 100;
+/** Distância de cor ao quadrado, sem raiz (comparada com o limite ao quadrado). */
+const dist2 = (r: number, g: number, b: number, c: number[]) =>
+  (r - c[0]) * (r - c[0]) + (g - c[1]) * (g - c[1]) + (b - c[2]) * (b - c[2]);
 
 /**
  * Separa a pessoa do fundo. Para cada linha, a cor do fundo é estimada nas duas bordas
@@ -41,12 +42,13 @@ export function segmentarPessoa(px: Pixels, w: number, h: number, tol = 10): Mas
     return [mediana(r), mediana(g), mediana(b)];
   };
   let m: Uint8Array = new Uint8Array(w * h);
+  const lim2 = ((tol / 100) * 441.673) ** 2; // tol é 0–100 da distância máxima RGB
   for (let y = 0; y < h; y++) {
     const e = refLinha(y, 0), d = refLinha(y, w - faixa);
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4;
       const R = px[i], G = px[i + 1], B = px[i + 2];
-      m[y * w + x] = dist(R, G, B, e) <= tol || dist(R, G, B, d) <= tol ? 0 : 1;
+      m[y * w + x] = dist2(R, G, B, e) <= lim2 || dist2(R, G, B, d) <= lim2 ? 0 : 1;
     }
   }
   m = dilatar(erodir(m, w, h), w, h);

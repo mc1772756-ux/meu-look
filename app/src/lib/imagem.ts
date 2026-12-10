@@ -15,7 +15,11 @@ export function decodificar(base64: string): SkImage {
 
 /** Abre a imagem reduzida para no máximo `lado` px no maior lado. */
 export function abrirReduzida(base64: string, lado: number): { img: SkImage; w: number; h: number } {
-  const orig = decodificar(base64);
+  return reduzir(decodificar(base64), lado);
+}
+
+/** Reduz uma imagem já decodificada para no máximo `lado` px no maior lado. */
+export function reduzir(orig: SkImage, lado: number): { img: SkImage; w: number; h: number } {
   const ow = orig.width(), oh = orig.height();
   const k = Math.min(1, lado / Math.max(ow, oh));
   const w = Math.max(1, Math.round(ow * k)), h = Math.max(1, Math.round(oh * k));

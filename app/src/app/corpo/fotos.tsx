@@ -6,7 +6,7 @@ import { lerPerfil, salvarCorpo, salvarImagem, salvarPerfil } from '../../lib/ar
 import {
   POSES, avisosDaFoto, mascaraRGBA, medirSilhueta, montarCorpo, segmentarPessoa, type Pose, type Silhueta,
 } from '../../lib/corpo';
-import { abrirReduzida, bitmapParaImagem, lerPixels, paraJpeg, type Bitmap } from '../../lib/imagem';
+import { bitmapParaImagem, decodificar, reduzir, lerPixels, paraJpeg, type Bitmap } from '../../lib/imagem';
 import { LIMITES, lerAltura } from '../../lib/perfil';
 import { Botao, cor, pegarImagem, s } from '../../components/ui';
 
@@ -31,6 +31,8 @@ export const POSE_INFO: Record<Pose, { titulo: string; emoji: string; texto: str
 
 type Foto = { b64: string; bmp: Bitmap; img: SkImage; tol: number; mascara: SkImage | null; sil: Silhueta | null; avisos: string[] };
 
+const deixarDesenhar = () => new Promise<void>((r) => setTimeout(r, 0));
+
 function analisar(bmp: Bitmap, tol: number) {
   const k = segmentarPessoa(bmp.px, bmp.w, bmp.h, tol);
   const sil = medirSilhueta(k);
@@ -53,8 +55,10 @@ export default function FotosCorpo() {
     if (!b64) return;
     setOcupado(pose);
     try {
-      const grande = abrirReduzida(b64, 1280);
-      const { img } = abrirReduzida(b64, LADO_ANALISE);
+      await deixarDesenhar(); // mostra o indicador antes do processamento pesado
+      const orig = decodificar(b64); // decodifica uma vez só
+      const grande = reduzir(orig, 1280);
+      const { img } = reduzir(grande.img, LADO_ANALISE);
       const bmp = lerPixels(img);
       const tol = 10;
       setFotos((f) => ({ ...f, [pose]: { b64: paraJpeg(grande.img, 85), bmp, img, tol, ...analisar(bmp, tol) } }));
@@ -78,6 +82,7 @@ export default function FotosCorpo() {
     if (!alturaOk || prontas < 4) return;
     setOcupado('gerar'); setErro('');
     try {
+      await deixarDesenhar();
       const sils = Object.fromEntries(POSES.map((p) => [p, fotos[p]!.sil!])) as Record<Pose, Silhueta>;
       const corpo = montarCorpo(sils, alturaCm);
       if (corpo.aneis.length < 20) throw new Error('Não consegui montar o corpo com essas fotos. Confira as silhuetas e tente de novo.');
