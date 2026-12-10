@@ -27,6 +27,6 @@
 - Composição e exportação: `react-native-view-shot`.
 - Dados: SQLite (`expo-sqlite`). Imagens no sistema de arquivos.
 - Remoção de fundo on-device: ML Kit Subject Segmentation no Android e Vision no iOS, via módulo nativo do Expo, com a borracha manual como fallback. Isso exige *development build* (não roda no Expo Go).
-- Código fica em `provador/`, separado do Diário do Pet.
+- Código fica no repositório próprio meu-look, separado do Diário do Pet.
 
 **Fica para o construtor:** layout das telas, paleta de cores e estrutura de pastas.

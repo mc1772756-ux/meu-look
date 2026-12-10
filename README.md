@@ -4,7 +4,7 @@ App de celular (React Native + Expo) para montar um armário com fotos das suas 
 
 ## Rodar
 ```bash
-cd provador/app
+cd app
 npm install
 npx expo start          # abre no Expo Go (Android/iOS) ou no navegador (tecla w)
 ```
