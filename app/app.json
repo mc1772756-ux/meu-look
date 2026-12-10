@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "Provador",
+    "slug": "provador",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.provador.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#F6D5DF",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.provador.app"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "O Provador usa suas fotos para montar o armário e testar looks.",
+          "cameraPermission": "O Provador usa a câmera para fotografar você e suas roupas."
+        }
+      ]
+    ],
+    "scheme": "provador"
+  }
+}
