@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Skia, type SkImage } from '@shopify/react-native-skia';
 import {
   adicionarFoto, adicionarLook, fotoAtual, listarPecas, salvarImagem, type FotoUsuaria, type Peca,
@@ -11,6 +11,7 @@ import {
 import { abrirReduzida, comporLook, larguraBase, paraJpeg, paraPng } from '../../lib/imagem';
 import { compartilhar } from '../../lib/compartilhar';
 import { posicaoNoProvador } from '../../lib/guardaRoupa';
+import { ordenarParaVestir } from '../../lib/sugestoes';
 import { PecaNoPalco } from '../../components/PecaNoPalco';
 import { Aviso, Botao, Icone, Secao, Vazio, cor, pegarImagem, s, sombra } from '../../components/ui';
 
@@ -44,6 +45,20 @@ export default function Provador() {
   const maxW = Math.min(width, 520) - 24, maxH = height * 0.58;
   let pw = maxW, ph = foto ? (maxW * foto.h) / foto.w : maxW;
   if (ph > maxH) { pw = (pw * maxH) / ph; ph = maxH; }
+
+  // veio de um look (sugestão ou combinação): veste as peças, na ordem certa de camadas
+  const { vestir: paraVestir } = useLocalSearchParams<{ vestir?: string }>();
+  useEffect(() => {
+    if (!paraVestir || !carregou || !foto || !pecas.length) return;
+    const ps = ordenarParaVestir(paraVestir.split(',').map((i) => porId[i]).filter(Boolean) as Peca[]);
+    let c: Camada[] = [];
+    for (const p of ps) {
+      const [alt, cy] = posicaoNoProvador(p.categoria, p.tipo);
+      c = adicionar(c, p.id, pw / 2, ph * cy, (alt * ph) / (larguraBase(pw) * (p.h / p.w)));
+    }
+    setCamadas(c); setSel(null);
+    router.setParams({ vestir: undefined });
+  }, [paraVestir, carregou, foto, pecas, porId, pw, ph]);
 
   async function novaFoto(origem: 'camera' | 'galeria') {
     const b64 = await pegarImagem(origem);

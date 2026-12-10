@@ -3,12 +3,15 @@ import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'r
 import { router, useFocusEffect } from 'expo-router';
 import { apagarPeca, listarPecas, type Peca } from '../../lib/armazenamento';
 import { CORES, GRUPOS, TIPOS, contarPorGrupo, type Grupo } from '../../lib/guardaRoupa';
+import { avaliarCaimento, type MedidasCorpo } from '../../lib/caimento';
+import { medidasDaUsuaria } from '../../lib/medidasUsuaria';
 import { Botao, Chip, Icone, anelFoco, Secao, Vazio, confirmar, cor, fonte, s, sombra } from '../../components/ui';
 
 export default function GuardaRoupa() {
   const [pecas, setPecas] = useState<Peca[]>([]);
   const [grupo, setGrupo] = useState<Grupo | null>(null);
   const [tipo, setTipo] = useState<string | null>(null);
+  const [corpo, setCorpo] = useState<MedidasCorpo>({});
   const { width } = useWindowDimensions();
   const col = width > 700 ? 4 : 3;
   const lado = (Math.min(width, 900) - 16 * 2 - 10 * (col - 1)) / col;
@@ -16,7 +19,7 @@ export default function GuardaRoupa() {
   const ladoGaveta = (Math.min(width, 900) - 16 * 2 - 12 * (colGaveta - 1)) / colGaveta;
   const adicionar = () => router.push(grupo ? { pathname: '/peca/nova', params: { grupo } } : '/peca/nova');
 
-  useFocusEffect(useCallback(() => { listarPecas().then(setPecas); }, []));
+  useFocusEffect(useCallback(() => { listarPecas().then(setPecas); medidasDaUsuaria().then(setCorpo); }, []));
 
   if (!pecas.length) {
     return (
@@ -41,15 +44,26 @@ export default function GuardaRoupa() {
       .filter((x) => x.itens.length)
     : [];
 
-  const cartao = (item: Peca) => (
-    <Pressable key={item.id} accessibilityRole="button"
-      accessibilityLabel={`${item.nome || item.tipo || item.categoria}. Toque e segure para apagar.`}
+  const cartao = (item: Peca) => {
+    const v = avaliarCaimento(item, corpo).veredito;
+    const ruim = v === 'pequena' || v === 'grande';
+    return (
+    <Pressable key={item.id} accessibilityRole="button" testID={`peca-${item.id}`}
+      accessibilityLabel={`${item.nome || item.tipo || item.categoria}${item.tamanho ? `, tamanho ${item.tamanho}` : ''}${ruim ? `, pode ficar ${v === 'pequena' ? 'apertada' : 'larga'}` : ''}. Toque para editar, toque e segure para apagar.`}
+      onPress={() => router.push(`/peca/${item.id}`)}
       onLongPress={() => confirmar('Apagar esta peça do guarda-roupa?', async () => {
         await apagarPeca(item.id); setPecas(await listarPecas());
       })}
       style={[{ width: lado, backgroundColor: cor.cartao, borderRadius: 18, padding: 8 }, sombra]}>
       <View style={{ height: lado * 1.2, backgroundColor: cor.fundo, borderRadius: 12, padding: 8 }}>
         <Image source={{ uri: item.uri }} style={{ flex: 1 }} resizeMode="contain" />
+        {ruim && (
+          <View style={{ position: 'absolute', top: 6, left: 6, right: 6, backgroundColor: cor.erro, borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 }}>
+            <Text numberOfLines={1} style={[s.legenda, { color: '#fff', fontFamily: fonte.forte, fontSize: 11, textAlign: 'center' }]}>
+              {v === 'pequena' ? 'Pode apertar' : 'Pode ficar larga'}
+            </Text>
+          </View>
+        )}
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8, paddingHorizontal: 2 }}>
         {(item.cores ?? []).slice(0, 3).map((c) => {
@@ -60,9 +74,11 @@ export default function GuardaRoupa() {
         <Text numberOfLines={1} style={[s.legenda, { color: cor.texto, fontFamily: 'Manrope_600SemiBold', flex: 1 }]}>
           {item.nome || item.tipo || item.categoria}
         </Text>
+        {!!item.tamanho && <Text style={[s.legenda, { fontSize: 12 }]}>{item.tamanho}</Text>}
       </View>
     </Pressable>
-  );
+    );
+  };
 
   const gaveta = (g: Grupo) => {
     const dela = pecas.filter((p) => p.categoria === g);
