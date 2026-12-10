@@ -170,7 +170,8 @@ export function avisosDaFoto(k: Mascara, s: Silhueta | null): string[] {
 
 export type Elipse = { cx: number; cz: number; rx: number; rz: number }; // cm
 export type Anel = { y: number; e: Elipse[] }; // y em cm a partir do chão; 1 elipse (tronco) ou 2 (pernas)
-export type Corpo = { alturaCm: number; aneis: Anel[] };
+/** `bracos`: até dois tubos (esquerdo e direito), anéis de cima para baixo. Corpos salvos antes não têm. */
+export type Corpo = { alturaCm: number; aneis: Anel[]; bracos?: Anel[][] };
 
 type Largura = { modo: 1 | 2; c: number[]; r: number[] }; // centros e raios em px relativos ao centro
 
@@ -219,6 +220,189 @@ export function sentidoDoLado(s: Silhueta, padrao: 1 | -1): 1 | -1 {
 function suavizar(v: number[]): number[] {
   // nas pontas fica o próprio valor (mediana de 2 puxaria para o maior)
   return v.map((x, i) => (i === 0 || i === v.length - 1 ? x : mediana([v[i - 1], x, v[i + 1]])));
+}
+
+/** Suavização gaussiana [1 2 1] repetida; as pontas ficam. */
+function suavizarG(v: number[], passadas: number): number[] {
+  let a = v;
+  for (let p = 0; p < passadas; p++) a = a.map((x, i) => (i === 0 || i === a.length - 1 ? x : (a[i - 1] + 2 * x + a[i + 1]) / 4));
+  return a;
+}
+
+/** Trechos fora do corpo (à esquerda e à direita) numa altura da foto de frente/costas: os braços. */
+function bracosNoNivel(s: Silhueta, i: number, espelhar: boolean): { c: number; r: number }[] {
+  const t = s.niveis[i];
+  const c = s.centro;
+  const meio = t.find(([a, b]) => a <= c && c <= b);
+  let corpo: Trecho[];
+  if (meio) corpo = [meio];
+  else {
+    const esq = t.filter(([, b]) => b < c).sort((p, q) => q[1] - p[1])[0];
+    const dir = t.filter(([a]) => a > c).sort((p, q) => p[0] - q[0])[0];
+    if (!esq || !dir) return [];
+    corpo = [esq, dir];
+  }
+  const x0 = Math.min(...corpo.map((p) => p[0])), x1 = Math.max(...corpo.map((p) => p[1]));
+  const fora = [
+    t.filter(([, b]) => b < x0).sort((p, q) => q[1] - p[1])[0],
+    t.filter(([a]) => a > x1).sort((p, q) => p[0] - q[0])[0],
+  ].filter(Boolean) as Trecho[];
+  return fora.map(([a, b]) => { const m = (a + b) / 2 - c; return { c: espelhar ? -m : m, r: (b - a + 1) / 2 }; });
+}
+
+/**
+ * Braços a partir das fotos de frente e costas (braços afastados do corpo, como pede a tela).
+ * Onde o braço encosta no ombro ele some na silhueta: o tubo é prolongado em linha reta até o
+ * ombro e o tronco nessa faixa é estreitado (senão o busto mediria o braço junto).
+ */
+/**
+ * Pescoço: anel mais fino entre 75% e 93% da altura (acima dele o cabelo alarga).
+ * Ombro: primeiro anel abaixo do pescoço com mais que o dobro da largura dele.
+ */
+function pescocoEOmbro(aneis: Anel[], A: number): { yP: number | null; yOmbro: number } {
+  const cand = aneis.filter((a) => a.e.length === 1 && a.y >= A * 0.75 && a.y <= A * 0.93);
+  if (!cand.length) return { yP: null, yOmbro: A * 0.815 };
+  const p = cand.reduce((m, a) => (a.e[0].rx < m.e[0].rx ? a : m));
+  const ombro = aneis.find((a) => a.e.length === 1 && a.y < p.y && a.y >= p.y - A * 0.12 && a.e[0].rx >= p.e[0].rx * 2.2);
+  return { yP: p.y, yOmbro: ombro ? ombro.y : p.y - A * 0.05 };
+}
+
+function acharBracos(s: Record<Pose, Silhueta>, n: number, A: number, kF: number, kC: number, aneis: Anel[], yOmbro: number): Anel[][] {
+  const lados: { i: number; y: number; c: number; r: number }[][] = [[], []];
+  for (let i = 0; i < n; i++) {
+    const y = A * (1 - (i + 0.5) / n);
+    if (y > yOmbro - A / n || y < A * 0.3) continue; // acima: ombro e cabelo; abaixo: mãos não chegam
+    const vs = [
+      ...bracosNoNivel(s.frente, i, false).map((b) => ({ c: b.c * kF, r: b.r * kF })),
+      ...bracosNoNivel(s.costas, i, true).map((b) => ({ c: b.c * kC, r: b.r * kC })),
+    ];
+    for (const [j, sinal] of [[0, -1], [1, 1]] as const) {
+      const v = vs.filter((b) => Math.sign(b.c) === sinal);
+      if (!v.length) continue;
+      lados[j].push({ i, y, c: v.reduce((a, b) => a + b.c, 0) / v.length, r: v.reduce((a, b) => a + b.r, 0) / v.length });
+    }
+  }
+  const tronco = aneis.filter((a) => a.e.length === 1);
+  const troncoEm = (y: number) => tronco.reduce<Anel | null>((m, a) => (!m || Math.abs(a.y - y) < Math.abs(m.y - y) ? a : m), null);
+  const passo = A / n;
+  const res: Anel[][] = [];
+  for (const pts of lados) {
+    // maior sequência contínua (tolera 1 nível faltando)
+    let melhor: typeof pts = [], atual: typeof pts = [];
+    for (const p of pts) {
+      if (atual.length && p.i - atual[atual.length - 1].i > 2) atual = [];
+      atual.push(p);
+      if (atual.length > melhor.length) melhor = [...atual];
+    }
+    if (melhor.length < n * 0.12) continue;
+    const r = suavizarG(melhor.map((p) => mediana(melhor.slice(Math.max(0, melhor.indexOf(p) - 2), melhor.indexOf(p) + 3).map((q) => q.r))), 2);
+    const c = suavizarG(melhor.map((p) => p.c), 2);
+    const yAxila = melhor[0].y;
+    // inclinação do braço (cm em x por cm em y) no trecho de cima
+    const m = Math.min(6, melhor.length - 1);
+    const incl = (c[0] - c[m]) / (melhor[0].y - melhor[m].y);
+    const rAxila = r[0];
+    // estreita o tronco entre a axila e o ombro (lá a silhueta inclui o braço)
+    const tAx = troncoEm(yAxila);
+    if (tAx) for (const a of tronco) {
+      if (a.y <= yAxila || a.y > yOmbro) continue;
+      const lim = tAx.e[0].rx * (1 + 0.25 * (a.y - yAxila) / Math.max(1, yOmbro - yAxila));
+      a.e[0].rx = Math.min(a.e[0].rx, lim);
+    }
+    const serie: Anel[] = [];
+    // prolonga até o ombro
+    for (let y = yOmbro - passo * 0.5; y > yAxila + passo * 0.5; y -= passo) {
+      const t = troncoEm(y);
+      let cx = c[0] + incl * (y - yAxila);
+      if (t) {
+        const borda = t.e[0].cx + Math.sign(cx) * t.e[0].rx;
+        // o centro do braço fica um pouco para dentro da borda do ombro
+        cx = Math.sign(cx) * Math.min(Math.abs(cx), Math.abs(borda) - rAxila * 0.8);
+      }
+      serie.push({ y, e: [{ cx, cz: t?.e[0].cz ?? 0, rx: rAxila * 1.05, rz: rAxila * 1.05 }] });
+    }
+    melhor.forEach((p, k) => {
+      const t = troncoEm(p.y);
+      const cz = p.y > (tronco[tronco.length - 1]?.y ?? 0) ? t?.e[0].cz ?? 0 : (aneis.find((a) => Math.abs(a.y - p.y) < passo && a.e.length === 2)?.e[0].cz ?? 0);
+      // corte horizontal de um tubo inclinado é mais largo que o tubo: corrige a profundidade
+      const k0 = Math.max(0, k - 2), k1 = Math.min(melhor.length - 1, k + 2);
+      const dcdy = k1 > k0 ? (c[k0] - c[k1]) / (melhor[k0].y - melhor[k1].y) : incl;
+      serie.push({ y: p.y, e: [{ cx: c[k], cz, rx: r[k], rz: r[k] / Math.sqrt(1 + dcdy * dcdy) }] });
+    });
+    res.push(serie);
+  }
+  return res;
+}
+
+/**
+ * Roupa larga (calça balão, pantalona) engrossa a perna embaixo. Perna de verdade afina da coxa
+ * ao tornozelo: limita cada anel por um teto proporcional à coxa e não deixa a perna engordar
+ * para baixo (só um pouco, na panturrilha). O pé (últimos 5%) fica livre na profundidade.
+ */
+function pernasSemRoupaLarga(aneis: Anel[]) {
+  const pernas = aneis.filter((a) => a.e.length === 2);
+  if (pernas.length < 4) return;
+  const yVirilha = pernas[0].y;
+  const teto = (u: number) => {
+    const pts: [number, number][] = [[0, 1], [0.45, 0.74], [0.62, 0.72], [0.9, 0.46], [1, 0.5]];
+    for (let k = 1; k < pts.length; k++) if (u <= pts[k][0]) {
+      const [u0, f0] = pts[k - 1], [u1, f1] = pts[k];
+      return f0 + ((f1 - f0) * (u - u0)) / (u1 - u0);
+    }
+    return 0.5;
+  };
+  for (let j = 0; j < 2; j++) for (const campo of ['rx', 'rz'] as const) {
+    const r0 = pernas[0].e[j][campo];
+    let menor = r0;
+    for (const a of pernas) {
+      const u = 1 - a.y / yVirilha;
+      if (campo === 'rz' && u > 0.95) continue;
+      const v = Math.min(a.e[j][campo], r0 * teto(u) * 1.15, menor * 1.08);
+      a.e[j][campo] = v;
+      menor = Math.min(menor, v);
+    }
+  }
+}
+
+/**
+ * Cabelo armado vira "chapéu" na silhueta. Troca tudo acima do pescoço por uma cabeça em forma de ovo, com proporções médias pela altura.
+ */
+function cabecaSuave(aneis: Anel[], A: number, yP: number, yOmbro: number) {
+  const pesc = aneis.find((a) => a.e.length === 1 && a.y === yP);
+  if (!pesc) return;
+  const e0 = pesc.e[0];
+  e0.rx = Math.min(Math.max(e0.rx, A * 0.022), A * 0.03);
+  e0.rz = Math.min(Math.max(e0.rz, e0.rx * 1.05), e0.rx * 1.25);
+  // tira tudo acima do pescoço
+  for (let k = aneis.length - 1; k >= 0; k--) if (aneis[k].e.length === 1 && aneis[k].y > yP) aneis.splice(k, 1);
+  // entre o pescoço e os ombros, o cabelo solto também alarga: não deixa passar de um funil suave
+  for (const a of aneis) {
+    if (a.e.length !== 1 || a.y >= yP || a.y < yOmbro) continue;
+    const u = (yP - a.y) / Math.max(1, yP - yOmbro);
+    const ombro = aneis.filter((b) => b.e.length === 1 && b.y < yOmbro)[0]?.e[0];
+    const alvo = ombro ? e0.rx + (ombro.rx - e0.rx) * u * u : a.e[0].rx;
+    a.e[0].rx = Math.min(a.e[0].rx, alvo);
+  }
+  const yQ = yP + A * 0.012; // queixo
+  const hH = Math.min(Math.max(A - yQ, A * 0.105), A * 0.13);
+  const cy = yQ + hH / 2;
+  const rx = A * 0.047, rz = A * 0.056, cz = e0.cz + A * 0.008;
+  const cab: Anel[] = [];
+  const N = 16;
+  for (let k = 0; k <= N; k++) {
+    const f = 0.06 + ((Math.PI - 0.06) * k) / N; // de cima para baixo
+    const y = cy + (hH / 2) * Math.cos(f);
+    if (y <= yP + 0.3) break;
+    const queixo = Math.cos(f) < 0 ? 1 - 0.12 * -Math.cos(f) : 1; // mandíbula mais estreita
+    const sx = Math.pow(Math.max(Math.sin(f), 0), Math.cos(f) < 0 ? 0.55 : 0.8) * queixo; // maxilar cheio, topo redondo
+    const baixo = Math.cos(f) < 0; // metade de baixo encontra o pescoço sem degrau
+    cab.push({ y, e: [{
+      cx: e0.cx, cz: cz + (e0.cz - cz) * Math.max(0, -Math.cos(f)),
+      rx: baixo ? Math.max(rx * sx, e0.rx) : rx * sx, rz: baixo ? Math.max(rz * sx, e0.rz) : rz * sx,
+    }] });
+  }
+  // cabeça vai antes de todos os anéis (de cima para baixo)
+  aneis.unshift(...cab);
 }
 
 export function montarCorpo(s: Record<Pose, Silhueta>, alturaCm: number): Corpo {
@@ -272,18 +456,34 @@ export function montarCorpo(s: Record<Pose, Silhueta>, alturaCm: number): Corpo 
     aneis.push({ y, e });
   }
   // suaviza ruído vertical em cada série (tronco e pernas separadamente)
-  for (const qt of [1, 2]) {
-    const idx = aneis.map((a, i) => (a.e.length === qt ? i : -1)).filter((i) => i >= 0);
+  const series = (qt: 1 | 2) => aneis.map((a, i) => (a.e.length === qt ? i : -1)).filter((i) => i >= 0);
+  for (const qt of [1, 2] as const) {
+    const idx = series(qt);
     for (let j = 0; j < qt; j++) for (const campo of ['cx', 'cz', 'rx', 'rz'] as const) {
       const v = suavizar(idx.map((i) => aneis[i].e[j][campo]));
       idx.forEach((i, k) => { aneis[i].e[j][campo] = v[k]; });
     }
   }
+
+  const po = pescocoEOmbro(aneis, alturaCm);
+  const bracos = acharBracos(s, n, alturaCm, kF, kC, aneis, po.yOmbro);
+  pernasSemRoupaLarga(aneis);
+  // segunda passada, mais suave (tira os degraus entre os anéis)
+  for (const qt of [1, 2] as const) {
+    const idx = series(qt);
+    for (let j = 0; j < qt; j++) for (const campo of ['cx', 'cz', 'rx', 'rz'] as const) {
+      const v = suavizarG(idx.map((i) => aneis[i].e[j][campo]), 2);
+      idx.forEach((i, k) => { aneis[i].e[j][campo] = v[k]; });
+    }
+  }
+  if (po.yP != null) cabecaSuave(aneis, alturaCm, po.yP, po.yOmbro);
+
   // centraliza o tronco em z
   const tronco = aneis.filter((a) => a.e.length === 1);
   const mz = tronco.length ? tronco.reduce((a, t) => a + t.e[0].cz, 0) / tronco.length : 0;
   for (const a of aneis) for (const e of a.e) e.cz -= mz;
-  return { alturaCm, aneis };
+  for (const b of bracos) for (const a of b) for (const e of a.e) e.cz -= mz;
+  return { alturaCm, aneis, bracos };
 }
 
 // ---------------------------------------------------------------- medidas
@@ -313,18 +513,31 @@ export function medidas(c: Corpo): Medidas {
 
 export type Malha = { pos: Float32Array; tris: Uint32Array };
 
-/** Tubos de anéis elípticos (tronco e duas pernas), com tampas. Triângulos virados para fora. */
-export function gerarMalha(c: Corpo, lados = 28): Malha {
+/** Catmull-Rom entre anéis: um anel intermediário em cada vão (silhueta sem quinas). */
+function refinar(serie: { y: number; e: Elipse }[]): { y: number; e: Elipse }[] {
+  if (serie.length < 3) return serie;
+  const o: { y: number; e: Elipse }[] = [];
+  const cr = (p0: number, p1: number, p2: number, p3: number) => (-p0 + 9 * p1 + 9 * p2 - p3) / 16; // t = 0,5
+  for (let j = 0; j < serie.length; j++) {
+    o.push(serie[j]);
+    if (j + 1 >= serie.length) break;
+    const a = serie[Math.max(0, j - 1)], b = serie[j], c = serie[j + 1], d = serie[Math.min(serie.length - 1, j + 2)];
+    const campo = (k: keyof Elipse) => cr(a.e[k], b.e[k], c.e[k], d.e[k]);
+    o.push({ y: (b.y + c.y) / 2, e: { cx: campo('cx'), cz: campo('cz'), rx: Math.max(0.1, campo('rx')), rz: Math.max(0.1, campo('rz')) } });
+  }
+  return o;
+}
+
+/** Tubos de anéis elípticos (tronco com cabeça, duas pernas e braços), com tampas. Triângulos virados para fora. */
+export function gerarMalha(c: Corpo, lados = 32): Malha {
   const pos: number[] = [];
   const tris: number[] = [];
-  const centros: number[][] = [];
   const anel = (y: number, e: Elipse) => {
     const base = pos.length / 3;
     for (let k = 0; k < lados; k++) {
       const t = (k / lados) * Math.PI * 2;
       pos.push(e.cx + e.rx * Math.cos(t), y, e.cz + e.rz * Math.sin(t));
     }
-    centros.push([e.cx, y, e.cz]);
     return base;
   };
   const tri = (a: number, b: number, d: number, dentro: number[]) => {
@@ -336,13 +549,17 @@ export function gerarMalha(c: Corpo, lados = 28): Malha {
     const m = [(A[0] + B[0] + D[0]) / 3 - dentro[0], (A[1] + B[1] + D[1]) / 3 - dentro[1], (A[2] + B[2] + D[2]) / 3 - dentro[2]];
     if (nrm[0] * m[0] + nrm[1] * m[1] + nrm[2] * m[2] < 0) tris.push(a, d, b); else tris.push(a, b, d);
   };
-  const tampa = (b: number, y: number, e: Elipse, dy: number) => {
+  const tampa = (b0: number, y: number, e: Elipse, dy: number) => {
+    // anel copiado: a tampa não entorta as normais da lateral (senão aparece uma faixa clara na borda)
+    const b = pos.length / 3;
+    for (let k = 0; k < lados; k++) pos.push(pos[(b0 + k) * 3], pos[(b0 + k) * 3 + 1], pos[(b0 + k) * 3 + 2]);
     const centro = pos.length / 3;
     pos.push(e.cx, y + dy, e.cz);
     for (let k = 0; k < lados; k++) tri(b + k, b + ((k + 1) % lados), centro, [e.cx, y - dy, e.cz]);
   };
-  const tubo = (serie: { y: number; e: Elipse }[]) => {
-    if (serie.length < 2) return;
+  const tubo = (bruta: { y: number; e: Elipse }[], fundo = 0.5, topo = 3) => {
+    if (bruta.length < 2) return;
+    const serie = refinar(bruta);
     const bases = serie.map((s) => anel(s.y, s.e));
     for (let j = 0; j + 1 < serie.length; j++) {
       const a = bases[j], b = bases[j + 1];
@@ -354,19 +571,46 @@ export function gerarMalha(c: Corpo, lados = 28): Malha {
       }
     }
     const p = serie[0], u = serie[serie.length - 1];
-    tampa(bases[0], p.y, p.e, Math.sign(p.y - u.y) * Math.min(p.e.rx, 3));
-    tampa(bases[bases.length - 1], u.y, u.e, Math.sign(u.y - p.y) * 0.5);
+    tampa(bases[0], p.y, p.e, Math.sign(p.y - u.y) * Math.min(p.e.rx, topo));
+    tampa(bases[bases.length - 1], u.y, u.e, Math.sign(u.y - p.y) * Math.min(u.e.rx, fundo));
   };
   const tronco = c.aneis.filter((a) => a.e.length === 1).map((a) => ({ y: a.y, e: a.e[0] }));
   tubo(tronco);
   const fimTronco = tronco[tronco.length - 1];
   for (const j of [0, 1]) {
     const perna = c.aneis.filter((a) => a.e.length === 2).map((a) => ({ y: a.y, e: a.e[j] }));
-    // a perna começa um pouco dentro do tronco, para não sobrar fresta na virilha
-    if (fimTronco && perna.length) perna.unshift({ y: fimTronco.y + 1, e: { ...perna[0].e } });
+    // a perna começa um pouco dentro do tronco e alargada até a borda do quadril, sem degrau na virilha
+    if (fimTronco && perna.length) {
+      const t = fimTronco.e, p0 = perna[0].e;
+      const borda = t.cx + Math.sign(p0.cx - t.cx || (j ? 1 : -1)) * t.rx;
+      const rx = Math.max(p0.rx, (Math.abs(borda - p0.cx) + p0.rx) / 2);
+      const cx = borda - Math.sign(borda - p0.cx) * rx;
+      perna.unshift({ y: fimTronco.y + 3, e: { cx, cz: (p0.cz + t.cz) / 2, rx, rz: Math.max(p0.rz, t.rz * 0.95) } });
+    }
     tubo(perna);
   }
+  for (const b of c.bracos ?? []) tubo(b.map((a) => ({ y: a.y, e: a.e[0] })), 2, 4); // ombro arredondado
   return { pos: new Float32Array(pos), tris: new Uint32Array(tris) };
+}
+
+const cacheNormais = new WeakMap<Malha, Float32Array>();
+function normaisDosVertices(mal: Malha): Float32Array {
+  const c = cacheNormais.get(mal);
+  if (c) return c;
+  const P = mal.pos, N = new Float32Array(P.length);
+  for (let t = 0; t < mal.tris.length; t += 3) {
+    const a = mal.tris[t] * 3, b = mal.tris[t + 1] * 3, d = mal.tris[t + 2] * 3;
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2];
+    const vx = P[d] - P[a], vy = P[d + 1] - P[a + 1], vz = P[d + 2] - P[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    for (const i of [a, b, d]) { N[i] += nx; N[i + 1] += ny; N[i + 2] += nz; }
+  }
+  for (let i = 0; i < N.length; i += 3) {
+    const n = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1;
+    N[i] /= n; N[i + 1] /= n; N[i + 2] /= n;
+  }
+  cacheNormais.set(mal, N);
+  return N;
 }
 
 /**
@@ -386,28 +630,36 @@ export function projetar(
     const y2 = y * ci - z1 * si, z2 = y * si + z1 * ci;
     X[i] = x1; Y[i] = y2; Z[i] = z2;
   }
+  // normais por vértice (média das faces vizinhas): sombreamento suave, sem facetas
+  const N0 = normaisDosVertices(mal);
   const luz = [-0.35, 0.45, 0.82];
   const nl = Math.hypot(...luz);
-  const vis: { a: number; b: number; c: number; z: number; l: number }[] = [];
+  const cores1: string[] = new Array(nv);
+  const corDo = (i: number) => {
+    if (cores1[i]) return cores1[i];
+    const x = N0[i * 3], y = N0[i * 3 + 1], z = N0[i * 3 + 2];
+    const x1 = x * cg + z * sg, z1 = -x * sg + z * cg;
+    const y2 = y * ci - z1 * si, z2 = y * si + z1 * ci;
+    const d = Math.max(0, (x1 * luz[0] + y2 * luz[1] + z2 * luz[2]) / nl);
+    const borda = Math.pow(1 - Math.max(0, z2), 3) * 0.12; // luz de contorno discreta
+    const k = Math.min(1.08, 0.42 + 0.58 * d + borda);
+    return (cores1[i] = `rgb(${Math.min(255, Math.round(corBase[0] * k))},${Math.min(255, Math.round(corBase[1] * k))},${Math.min(255, Math.round(corBase[2] * k))})`);
+  };
+  const vis: { a: number; b: number; c: number; z: number }[] = [];
   for (let t = 0; t < mal.tris.length; t += 3) {
     const a = mal.tris[t], b = mal.tris[t + 1], c = mal.tris[t + 2];
-    const ux = X[b] - X[a], uy = Y[b] - Y[a], uz = Z[b] - Z[a];
-    const vx = X[c] - X[a], vy = Y[c] - Y[a], vz = Z[c] - Z[a];
-    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    if (nz <= 0) continue; // de costas para quem olha
-    const n = Math.hypot(nx, ny, nz) || 1;
-    const l = Math.max(0, (nx * luz[0] + ny * luz[1] + nz * luz[2]) / (n * nl));
-    vis.push({ a, b, c, z: (Z[a] + Z[b] + Z[c]) / 3, l });
+    const ux = X[b] - X[a], uy = Y[b] - Y[a];
+    const vx = X[c] - X[a], vy = Y[c] - Y[a];
+    if (ux * vy - uy * vx <= 0) continue; // de costas para quem olha
+    vis.push({ a, b, c, z: (Z[a] + Z[b] + Z[c]) / 3 });
   }
   vis.sort((p, q) => p.z - q.z);
   const pontos: { x: number; y: number }[] = [];
   const cores: string[] = [];
   for (const v of vis) {
-    const k = 0.38 + 0.62 * v.l;
-    const cor = `rgb(${Math.round(corBase[0] * k)},${Math.round(corBase[1] * k)},${Math.round(corBase[2] * k)})`;
     for (const i of [v.a, v.b, v.c]) {
       pontos.push({ x: ox + X[i] * escala, y: oy - Y[i] * escala });
-      cores.push(cor);
+      cores.push(corDo(i));
     }
   }
   return { pontos, cores };

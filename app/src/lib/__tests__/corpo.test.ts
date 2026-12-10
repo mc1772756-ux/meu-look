@@ -79,3 +79,68 @@ test('vão entre as pernas fica como fundo (não é preenchido)', () => {
   const y = 30 + Math.round(ALT * 0.85);
   expect(k.m[y * W + W / 2]).toBe(0);
 });
+
+/** Pinta um retângulo de "pele" na foto (cabelo armado, braço, barra larga da calça). */
+function pintar(px: Uint8ClampedArray, x0: number, x1: number, y0: number, y1: number) {
+  for (let y = y0; y <= y1; y++) for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x++) {
+    const i = (y * W + x) * 4;
+    px[i] = 205; px[i + 1] = 150; px[i + 2] = 125;
+  }
+}
+
+function silhuetasCom(extra: (px: Uint8ClampedArray, p: Pose) => void): Record<Pose, Silhueta> {
+  const r = {} as Record<Pose, Silhueta>;
+  for (const p of POSES) {
+    const px = fotoSintetica(p, W, H, ALT);
+    extra(px, p);
+    r[p] = medirSilhueta(segmentarPessoa(borrar(px, W, H), W, H))!;
+  }
+  return r;
+}
+
+test('cabelo armado não vira chapéu: a cabeça fica com tamanho de cabeça', () => {
+  const alturaCm = 165;
+  const s = silhuetasCom((px) => pintar(px, 50, 190, 32, 60)); // cabelo bem largo no topo
+  const c = montarCorpo(s, alturaCm);
+  const cabeca = c.aneis.filter((a) => a.e.length === 1 && a.y > alturaCm * 0.88);
+  expect(cabeca.length).toBeGreaterThan(5);
+  expect(Math.max(...cabeca.map((a) => a.e[0].rx))).toBeLessThan(alturaCm * 0.06);
+});
+
+test('acha os braços afastados do corpo e o busto não soma o braço', () => {
+  const alturaCm = 165;
+  const semBraco = medidas(montarCorpo(silhuetas(), alturaCm));
+  const s = silhuetasCom((px, p) => {
+    if (p === 'direita' || p === 'esquerda') return;
+    // braço do ombro (y≈30+0.2·ALT) até a mão (y≈30+0.55·ALT), afastado ~6 px do tronco
+    for (let y = 30 + Math.round(ALT * 0.19); y < 30 + ALT * 0.55; y++) {
+      const t = (y - 30) / ALT;
+      const d = t < 0.27 ? 0 : 6 + (t - 0.27) * 40;
+      const borda = 0.12 * ALT - (t < 0.36 ? (t - 0.2) * 0.125 * ALT : 0.02 * ALT);
+      pintar(px, Math.round(W / 2 + borda + d - 2), Math.round(W / 2 + borda + d + 7), y, y);
+      pintar(px, Math.round(W / 2 - borda - d - 7), Math.round(W / 2 - borda - d + 2), y, y);
+    }
+  });
+  const c = montarCorpo(s, alturaCm);
+  expect(c.bracos?.length).toBe(2);
+  const [e, d] = c.bracos!;
+  expect(Math.sign(e[0].e[0].cx)).not.toBe(Math.sign(d[0].e[0].cx));
+  const m = medidas(c);
+  expect(Math.abs(m.busto - semBraco.busto) / semBraco.busto).toBeLessThan(0.08);
+  // malha inclui os braços
+  expect(gerarMalha(c).tris.length).toBeGreaterThan(gerarMalha(montarCorpo(silhuetas(), alturaCm)).tris.length);
+});
+
+test('calça balão não engorda o tornozelo', () => {
+  const alturaCm = 165;
+  const s = silhuetasCom((px, p) => {
+    const y0 = 30 + Math.round(ALT * 0.86), y1 = 30 + Math.round(ALT * 0.94);
+    if (p === 'direita' || p === 'esquerda') pintar(px, W / 2 - 22, W / 2 + 22, y0, y1);
+    else { pintar(px, W / 2 - 45, W / 2 - 4, y0, y1); pintar(px, W / 2 + 4, W / 2 + 45, y0, y1); }
+  });
+  const c = montarCorpo(s, alturaCm);
+  const pernas = c.aneis.filter((a) => a.e.length === 2);
+  const coxa = pernas[0].e[0].rx;
+  const tornozelo = pernas.filter((a) => a.y < alturaCm * 0.12 && a.y > alturaCm * 0.06);
+  for (const a of tornozelo) expect(a.e[0].rx).toBeLessThan(coxa * 0.75);
+});
