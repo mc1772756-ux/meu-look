@@ -639,12 +639,16 @@ export function medidas(c: Corpo): Medidas {
 // ---------------------------------------------------------------- malha
 
 /** `parte` de cada vértice: 0 tronco e cabeça, 1/2 perna esquerda/direita, 3/4 braço esquerdo/direito. */
-export type Malha = { pos: Float32Array; tris: Uint32Array; parte?: Uint8Array; esqueleto?: Esqueleto };
+export type Malha = {
+  pos: Float32Array; tris: Uint32Array; parte?: Uint8Array; esqueleto?: Esqueleto;
+  /** cor RGB de cada vértice (roupas); sem ela, tudo na cor da pele */
+  cor?: Uint8Array;
+};
 type Junta = [number, number, number];
 /** Juntas na pose das fotos (cm). Braço: ombro, ângulo com a vertical (rad) e comprimento. */
 export type Esqueleto = {
   pernas: { quadril: Junta; joelho: Junta }[]; // [esquerda, direita]
-  bracos: ({ ombro: Junta; cotovelo: Junta; ang: number; lado: 1 | -1 } | null)[]; // [esquerdo, direito]
+  bracos: ({ ombro: Junta; cotovelo: Junta; ang: number; comp: number; lado: 1 | -1 } | null)[]; // [esquerdo, direito]
 };
 
 /** Catmull-Rom entre anéis: um anel intermediário em cada vão (silhueta sem quinas). */
@@ -758,7 +762,7 @@ export function gerarMalha(c: Corpo, lados = 32): Malha {
     // a junta do ombro fica um raio abaixo do topo do braço (senão o ombro "sobe" ao baixar o braço)
     const yO = o.y - o.e[0].rx;
     esqueleto.bracos[lado < 0 ? 0 : 1] = {
-      ombro: [o.e[0].cx + lado * Math.sin(ang) * o.e[0].rx, yO, o.e[0].cz], ang, lado,
+      ombro: [o.e[0].cx + lado * Math.sin(ang) * o.e[0].rx, yO, o.e[0].cz], ang, lado, comp,
       cotovelo: [o.e[0].cx + lado * Math.sin(ang) * comp * k, o.y - Math.cos(ang) * comp * k, o.e[0].cz],
     };
     parteAtual = lado < 0 ? 3 : 4;
@@ -843,7 +847,7 @@ export function posar(mal: Malha, pose: PoseAvatar): Malha {
 }
 
 const cacheNormais = new WeakMap<Malha, Float32Array>();
-function normaisDosVertices(mal: Malha): Float32Array {
+export function normaisDosVertices(mal: Malha): Float32Array {
   const c = cacheNormais.get(mal);
   if (c) return c;
   const P = mal.pos, N = new Float32Array(P.length);
@@ -892,7 +896,9 @@ export function projetar(
     const d = Math.max(0, (x1 * luz[0] + y2 * luz[1] + z2 * luz[2]) / nl);
     const borda = Math.pow(1 - Math.max(0, z2), 3) * 0.12; // luz de contorno discreta
     const k = Math.min(1.08, 0.42 + 0.58 * d + borda);
-    return (cores1[i] = `rgb(${Math.min(255, Math.round(corBase[0] * k))},${Math.min(255, Math.round(corBase[1] * k))},${Math.min(255, Math.round(corBase[2] * k))})`);
+    const c = mal.cor;
+    const r = c ? c[i * 3] : corBase[0], gg = c ? c[i * 3 + 1] : corBase[1], b = c ? c[i * 3 + 2] : corBase[2];
+    return (cores1[i] = `rgb(${Math.min(255, Math.round(r * k))},${Math.min(255, Math.round(gg * k))},${Math.min(255, Math.round(b * k))})`);
   };
   const vis: { a: number; b: number; c: number; z: number }[] = [];
   for (let t = 0; t < mal.tris.length; t += 3) {
