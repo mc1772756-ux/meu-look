@@ -95,7 +95,7 @@ export function Icone({ nome, tamanho = 22, cor: c = cor.texto, traco = 1.75 }: 
 }
 
 /** Anel de foco visível para quem navega por teclado (web). */
-const anelFoco = (focado?: boolean): ViewStyle | null =>
+export const anelFoco = (focado?: boolean): ViewStyle | null =>
   focado ? ({ outlineColor: cor.amora, outlineWidth: 2, outlineStyle: 'solid', outlineOffset: 2 } as ViewStyle) : null;
 
 type Estado = { pressed: boolean; focused?: boolean; hovered?: boolean };

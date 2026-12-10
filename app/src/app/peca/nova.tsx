@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Canvas, Image as SkiaImage, type SkImage } from '@shopify/react-native-skia';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { adicionarPeca, salvarImagem } from '../../lib/armazenamento';
-import { CORES, GRUPOS, TIPOS, type Grupo } from '../../lib/guardaRoupa';
+import { CORES, GRUPOS, TIPOS, ehGrupo, type Grupo } from '../../lib/guardaRoupa';
+import { identificarPeca, type Sugestao } from '../../lib/identificar';
 import { aparar, removerFundo, suavizarBorda } from '../../lib/recorte';
 import { abrirReduzida, bitmapParaImagem, lerPixels, paraPng, pincel, type Bitmap } from '../../lib/imagem';
-import { Aviso, Botao, BotaoIcone, Chip, Secao, Vazio, cor, pegarImagem, s } from '../../components/ui';
+import { Aviso, Botao, BotaoIcone, Cartao, Chip, Icone, Secao, Vazio, cor, fonte, pegarImagem, s } from '../../components/ui';
 
 const LADO_MAX = 1024;
 
@@ -19,13 +20,18 @@ export default function NovaPeca() {
   const [tol, setTol] = useState(18);
   const [modo, setModo] = useState<'apagar' | 'restaurar'>('apagar');
   const [raio, setRaio] = useState(18);
-  const [categoria, setCategoria] = useState<Grupo>('Parte de cima');
+  // aberta de dentro de uma gaveta: começa nela
+  const { grupo: grupoParam } = useLocalSearchParams<{ grupo?: string }>();
+  const [categoria, setCategoria] = useState<Grupo>(ehGrupo(grupoParam) ? grupoParam : 'Parte de cima');
   const [tipo, setTipo] = useState<string | undefined>(undefined);
   const [cores, setCores] = useState<string[]>([]);
   const [nome, setNome] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
   const quadro = useRef<number | null>(null);
+  // sugestão automática pela silhueta; não passa por cima do que a pessoa escolheu
+  const [sugestao, setSugestao] = useState<Sugestao | null>(null);
+  const mexeuNoTipo = useRef(false), mexeuNasCores = useRef(false);
 
   const redesenhar = useCallback(() => {
     if (quadro.current != null || !orig) return;
@@ -38,6 +44,10 @@ export default function NovaPeca() {
   const recortar = useCallback((b: Bitmap, t: number) => {
     atual.current = t < 0 ? new Uint8ClampedArray(b.px) : suavizarBorda(removerFundo(b.px, b.w, b.h, t), b.w, b.h);
     setImg(bitmapParaImagem({ px: atual.current, w: b.w, h: b.h }));
+    const sug = t < 0 ? null : identificarPeca(atual.current, b.w, b.h);
+    setSugestao(sug);
+    if (sug && !mexeuNoTipo.current) { setCategoria(sug.grupo); setTipo(sug.tipo); }
+    if (sug && !mexeuNasCores.current && sug.cores.length) setCores(sug.cores);
   }, []);
 
   useEffect(() => { if (orig) recortar(orig, tol); }, [orig, tol, recortar]);
@@ -49,6 +59,7 @@ export default function NovaPeca() {
     setOcupado(true);
     try {
       const { img: red } = abrirReduzida(b64, LADO_MAX);
+      mexeuNoTipo.current = false; mexeuNasCores.current = false;
       setOrig(lerPixels(red));
     } catch (e) {
       setErro((e as Error).message);
@@ -140,25 +151,41 @@ export default function NovaPeca() {
           onPress={() => setTol((t) => (t < 0 ? 18 : -1))} />
       </View>
 
+      <Cartao style={{ gap: 6 }}>
+        <View accessibilityLiveRegion="polite" testID="sugestao-tipo" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Icone nome={sugestao ? 'brilho' : 'alerta'} tamanho={20} cor={cor.amora} />
+          <Text style={[s.corpo, { fontFamily: fonte.medio, flex: 1 }]}>
+            {sugestao
+              ? `Parece ${sugestao.tipo ? `${artigo(sugestao.tipo)} ${sugestao.tipo.toLowerCase()}` : 'ser'} · gaveta ${sugestao.grupo}`
+              : tol < 0 ? 'Com o recorte desligado não consigo identificar a peça.' : 'Não consegui identificar o tipo pela foto.'}
+          </Text>
+        </View>
+        <Text style={s.legenda}>
+          {sugestao
+            ? `${sugestao.motivo} Se não for, toque na gaveta e no tipo certos abaixo.`
+            : 'Escolha a gaveta e o tipo abaixo. Foto de frente, com a peça esticada, ajuda.'}
+        </Text>
+      </Cartao>
+
       <View style={{ gap: 8 }}>
-        <Secao>Grupo</Secao>
+        <Secao>Gaveta</Secao>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           {GRUPOS.map((c) => <Chip key={c} titulo={c} ativo={categoria === c}
-            onPress={() => { setCategoria(c); setTipo(undefined); }} />)}
+            onPress={() => { mexeuNoTipo.current = true; setCategoria(c); setTipo(undefined); }} />)}
         </View>
       </View>
       <View style={{ gap: 8 }}>
         <Secao>Tipo</Secao>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           {TIPOS[categoria].map((t) => <Chip key={t} titulo={t} ativo={tipo === t}
-            onPress={() => setTipo((x) => (x === t ? undefined : t))} />)}
+            onPress={() => { mexeuNoTipo.current = true; setTipo((x) => (x === t ? undefined : t)); }} />)}
         </View>
       </View>
       <View style={{ gap: 8 }}>
         <Secao>Cor · pode marcar mais de uma</Secao>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           {CORES.map((c) => <Chip key={c.nome} titulo={c.nome} ativo={cores.includes(c.nome)}
-            onPress={() => setCores((v) => (v.includes(c.nome) ? v.filter((x) => x !== c.nome) : [...v, c.nome]))} />)}
+            onPress={() => { mexeuNasCores.current = true; setCores((v) => (v.includes(c.nome) ? v.filter((x) => x !== c.nome) : [...v, c.nome])); }} />)}
         </View>
       </View>
       <TextInput placeholder="Nome (opcional), ex.: vestido floral" placeholderTextColor={cor.suave}
@@ -171,3 +198,8 @@ export default function NovaPeca() {
     </ScrollView>
   );
 }
+
+/** "uma" ou "um", para a frase da sugestão. */
+const FEMININOS = new Set(['Camiseta', 'Blusa', 'Camisa', 'Regata', 'Calça', 'Legging', 'Bermuda', 'Saia', 'Jardineira',
+  'Jaqueta', 'Sandália', 'Bota', 'Sapatilha', 'Bolsa', 'Bijuteria', 'Saída de praia']);
+const artigo = (tipo: string) => (FEMININOS.has(tipo) ? 'uma' : 'um');

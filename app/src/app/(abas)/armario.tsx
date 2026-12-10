@@ -3,7 +3,7 @@ import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'r
 import { router, useFocusEffect } from 'expo-router';
 import { apagarPeca, listarPecas, type Peca } from '../../lib/armazenamento';
 import { CORES, GRUPOS, TIPOS, contarPorGrupo, type Grupo } from '../../lib/guardaRoupa';
-import { Botao, Chip, Secao, Vazio, confirmar, cor, s, sombra } from '../../components/ui';
+import { Botao, Chip, Icone, anelFoco, Secao, Vazio, confirmar, cor, fonte, s, sombra } from '../../components/ui';
 
 export default function GuardaRoupa() {
   const [pecas, setPecas] = useState<Peca[]>([]);
@@ -12,6 +12,9 @@ export default function GuardaRoupa() {
   const { width } = useWindowDimensions();
   const col = width > 700 ? 4 : 3;
   const lado = (Math.min(width, 900) - 16 * 2 - 10 * (col - 1)) / col;
+  const colGaveta = width > 700 ? 4 : 2;
+  const ladoGaveta = (Math.min(width, 900) - 16 * 2 - 12 * (colGaveta - 1)) / colGaveta;
+  const adicionar = () => router.push(grupo ? { pathname: '/peca/nova', params: { grupo } } : '/peca/nova');
 
   useFocusEffect(useCallback(() => { listarPecas().then(setPecas); }, []));
 
@@ -20,7 +23,7 @@ export default function GuardaRoupa() {
       <View style={s.tela}>
         <Vazio icone="cabide" titulo="Seu guarda-roupa está vazio"
           texto="Fotografe uma roupa esticada sobre a cama ou contra uma parede lisa. Eu tiro o fundo para você. Dá para guardar blusas, casacos, calças, vestidos, moda praia, calçados e acessórios.">
-          <Botao icone="mais" titulo="Adicionar peça" onPress={() => router.push('/peca/nova')} testID="add-peca" />
+          <Botao icone="mais" titulo="Adicionar peça" onPress={adicionar} testID="add-peca" />
         </Vazio>
       </View>
     );
@@ -31,7 +34,12 @@ export default function GuardaRoupa() {
   // se a última peça do tipo escolhido foi apagada, volta a mostrar todos
   const tipoAtivo = tipo && tiposComPeca.includes(tipo) ? tipo : null;
   const filtradas = pecas.filter((p) => (!grupo || p.categoria === grupo) && (!tipoAtivo || p.tipo === tipoAtivo));
-  const secoes = GRUPOS.map((g) => ({ g, itens: filtradas.filter((p) => p.categoria === g) })).filter((x) => x.itens.length);
+  // dentro da gaveta, as peças ficam separadas por tipo (na ordem da lista de tipos)
+  const secoes = grupo
+    ? [...TIPOS[grupo], undefined]
+      .map((t) => ({ t, itens: filtradas.filter((p) => (t ? p.tipo === t : !p.tipo || !TIPOS[grupo].includes(p.tipo))) }))
+      .filter((x) => x.itens.length)
+    : [];
 
   const cartao = (item: Peca) => (
     <Pressable key={item.id} accessibilityRole="button"
@@ -56,17 +64,49 @@ export default function GuardaRoupa() {
     </Pressable>
   );
 
+  const gaveta = (g: Grupo) => {
+    const dela = pecas.filter((p) => p.categoria === g);
+    const tipos = TIPOS[g].filter((t) => dela.some((p) => p.tipo === t));
+    return (
+      <Pressable key={g} accessibilityRole="button" testID={`gaveta-${g}`}
+        accessibilityLabel={`Gaveta ${g}: ${dela.length ? `${dela.length} ${dela.length === 1 ? 'peça' : 'peças'}` : 'vazia'}. Abrir.`}
+        onPress={() => { setGrupo(g); setTipo(null); }}
+        style={(e) => {
+          const { pressed, focused } = e as { pressed: boolean; focused?: boolean };
+          return [{ width: ladoGaveta, backgroundColor: cor.cartao, borderRadius: 18, padding: 10, gap: 8,
+            opacity: pressed ? 0.85 : 1 }, sombra, anelFoco(focused)];
+        }}>
+        <View style={{ height: ladoGaveta * 0.62, backgroundColor: cor.fundo, borderRadius: 12, flexDirection: 'row',
+          alignItems: 'center', justifyContent: 'center', gap: 4, padding: 6 }}>
+          {dela.length
+            ? dela.slice(0, 3).map((p) => <Image key={p.id} source={{ uri: p.uri }} style={{ flex: 1, height: '100%' }} resizeMode="contain" />)
+            : <Icone nome="cabide" tamanho={34} cor={cor.suave} traco={1.5} />}
+        </View>
+        <Text numberOfLines={1} style={[s.corpo, { fontFamily: fonte.forte }]}>{g}</Text>
+        <Text numberOfLines={2} style={s.legenda}>
+          {dela.length ? `${dela.length} ${dela.length === 1 ? 'peça' : 'peças'}${tipos.length ? ` · ${tipos.join(', ')}` : ''}` : 'Vazia'}
+        </Text>
+      </Pressable>
+    );
+  };
+
   return (
     <View style={s.tela}>
       <ScrollView contentContainerStyle={{ paddingBottom: 110 }}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingTop: 10 }}>
-          <Chip titulo={`Todas · ${pecas.length}`} ativo={!grupo} onPress={() => { setGrupo(null); setTipo(null); }} />
+          <Chip titulo={`Gavetas · ${pecas.length}`} ativo={!grupo} onPress={() => { setGrupo(null); setTipo(null); }} />
           {GRUPOS.map((g) => (
             <Chip key={g} titulo={`${g} · ${contagem[g]}`} ativo={grupo === g}
               onPress={() => { setGrupo(g); setTipo(null); }} />
           ))}
         </ScrollView>
+        {grupo && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 14 }}>
+            <Text accessibilityRole="header" style={[s.corpo, { fontFamily: fonte.display, fontSize: 22 }]}>{`Gaveta ${grupo}`}</Text>
+            <Botao tipo="texto" titulo="Ver gavetas" onPress={() => { setGrupo(null); setTipo(null); }} />
+          </View>
+        )}
         {grupo && tiposComPeca.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingTop: 8 }}>
@@ -74,16 +114,26 @@ export default function GuardaRoupa() {
             {tiposComPeca.map((t) => <Chip key={t} titulo={t} ativo={tipoAtivo === t} onPress={() => setTipo(t)} />)}
           </ScrollView>
         )}
-        {!secoes.length && <Text style={[s.vazioTexto, { marginTop: 30 }]}>Nenhuma peça aqui ainda.</Text>}
-        {secoes.map(({ g, itens }) => (
-          <View key={g} style={{ paddingHorizontal: 16, marginTop: 22, gap: 12 }}>
-            <Secao>{`${g} · ${itens.length}`}</Secao>
+        {!grupo && (
+          <View style={{ paddingHorizontal: 16, marginTop: 18, gap: 12 }}>
+            <Secao>Suas gavetas</Secao>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>{GRUPOS.map(gaveta)}</View>
+          </View>
+        )}
+        {grupo && !secoes.length && (
+          <Text style={[s.vazioTexto, { marginTop: 30, paddingHorizontal: 16 }]}>
+            Nenhuma peça nesta gaveta ainda. Toque em “Adicionar peça” e ela já entra aqui.
+          </Text>
+        )}
+        {secoes.map(({ t, itens }) => (
+          <View key={t ?? 'sem-tipo'} style={{ paddingHorizontal: 16, marginTop: 22, gap: 12 }}>
+            <Secao>{`${t ?? 'Sem tipo'} · ${itens.length}`}</Secao>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>{itens.map(cartao)}</View>
           </View>
         ))}
       </ScrollView>
       <View style={{ position: 'absolute', left: 16, right: 16, bottom: 16 }}>
-        <Botao icone="mais" titulo="Adicionar peça" style={sombra} onPress={() => router.push('/peca/nova')} testID="add-peca" />
+        <Botao icone="mais" titulo="Adicionar peça" style={sombra} onPress={adicionar} testID="add-peca" />
       </View>
     </View>
   );
