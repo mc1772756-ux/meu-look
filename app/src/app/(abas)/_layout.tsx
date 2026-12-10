@@ -1,5 +1,6 @@
 import { Tabs } from 'expo-router';
 import { Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icone, cor, fonte, type NomeIcone } from '../../components/ui';
 
 // ícone com uma "pílula" atrás quando a aba está ativa
@@ -21,10 +22,12 @@ function Marca() {
 }
 
 export default function Abas() {
+  // altura fixa precisa somar a área segura de baixo (barra de início do iPhone)
+  const { bottom } = useSafeAreaInsets();
   return (
     <Tabs screenOptions={{
       tabBarActiveTintColor: cor.amora, tabBarInactiveTintColor: cor.suave,
-      tabBarStyle: { backgroundColor: cor.cartao, borderTopColor: cor.linha, height: 68, paddingTop: 6 },
+      tabBarStyle: { backgroundColor: cor.cartao, borderTopColor: cor.linha, height: 68 + bottom, paddingTop: 6, paddingBottom: bottom + 6 },
       tabBarLabelStyle: { fontFamily: fonte.medio, fontSize: 12, marginTop: 2 },
       headerStyle: { backgroundColor: cor.fundo }, headerShadowVisible: false,
       headerTitleAlign: 'left',

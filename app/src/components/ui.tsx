@@ -73,6 +73,7 @@ export function Icone({ nome, tamanho = 22, cor: c = cor.texto, traco = 1.75 }: 
   nome: NomeIcone; tamanho?: number; cor?: string; traco?: number;
 }) {
   const d = ICONES[nome];
+  const path = useMemo(() => (Platform.OS === 'web' ? null : Skia.Path.MakeFromSVGString(d)), [d]);
   if (Platform.OS === 'web') {
     return createElement('svg', {
       width: tamanho, height: tamanho, viewBox: '0 0 24 24', fill: 'none', stroke: c, strokeWidth: traco,
@@ -80,8 +81,6 @@ export function Icone({ nome, tamanho = 22, cor: c = cor.texto, traco = 1.75 }: 
       style: { flexShrink: 0, display: 'block' },
     }, createElement('path', { d }));
   }
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  const path = useMemo(() => Skia.Path.MakeFromSVGString(d), [d]);
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ width: tamanho, height: tamanho }}>
       <Canvas style={{ width: tamanho, height: tamanho }}>
