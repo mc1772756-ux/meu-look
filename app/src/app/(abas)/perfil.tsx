@@ -4,9 +4,12 @@ import { router, useFocusEffect } from 'expo-router';
 import { lerCorpo, lerPerfil, salvarPerfil, type Perfil } from '../../lib/armazenamento';
 import { BIOTIPOS, lerAltura, lerNumero, sugerirBiotipo, validarPerfil, type Erros } from '../../lib/perfil';
 import { medidas, type Corpo } from '../../lib/corpo';
+import { tamanhoSugerido } from '../../lib/caimento';
 import { Aviso, Botao, Cartao, Icone, Secao, cor, s } from '../../components/ui';
 
 const campo = s.campo;
+type MedidaCampo = 'busto' | 'cintura' | 'quadril' | 'calcado';
+const CAMPOS_MEDIDA: [MedidaCampo, string][] = [['busto', 'Busto'], ['cintura', 'Cintura'], ['quadril', 'Quadril'], ['calcado', 'Calçado']];
 
 export default function PerfilTela() {
   const [peso, setPeso] = useState('');
@@ -17,6 +20,7 @@ export default function PerfilTela() {
   const [erros, setErros] = useState<Erros>({});
   const [aviso, setAviso] = useState('');
   const [corpo, setCorpo] = useState<Corpo | null>(null);
+  const [med, setMed] = useState<Record<MedidaCampo, string>>({ busto: '', cintura: '', quadril: '', calcado: '' });
 
   useFocusEffect(useCallback(() => {
     (async () => {
@@ -26,6 +30,8 @@ export default function PerfilTela() {
       setIdade(p.idade ? String(p.idade) : '');
       setCidade(p.cidade ?? '');
       setBiotipo(p.biotipo);
+      setMed({ busto: p.busto ? String(p.busto) : '', cintura: p.cintura ? String(p.cintura) : '',
+        quadril: p.quadril ? String(p.quadril) : '', calcado: p.calcado ? String(p.calcado) : '' });
       const c = await lerCorpo();
       setCorpo(c ? (c.dados as Corpo) : null);
     })();
@@ -37,10 +43,13 @@ export default function PerfilTela() {
   async function salvar() {
     setAviso('');
     const p = lerNumero(peso), a = lerAltura(altura), i = lerNumero(idade);
+    const nums = Object.fromEntries(CAMPOS_MEDIDA.map(([k]) => [k, lerNumero(med[k])])) as Record<MedidaCampo, number | null | undefined>;
     const novo: Perfil = {
       peso: p ?? undefined, altura: a ?? undefined, idade: i ?? undefined, cidade: cidade.trim() || undefined, biotipo,
+      busto: nums.busto ?? undefined, cintura: nums.cintura ?? undefined, quadril: nums.quadril ?? undefined, calcado: nums.calcado ?? undefined,
     };
     const e: Erros = { ...validarPerfil(novo) };
+    for (const [k] of CAMPOS_MEDIDA) if (nums[k] === null) e[k] = 'Digite só números.';
     if (p === null) e.peso = 'Digite só números, ex.: 62,5';
     if (a === null) e.altura = 'Digite só números, ex.: 165';
     if (i === null) e.idade = 'Digite só números, ex.: 34';
@@ -79,6 +88,31 @@ export default function PerfilTela() {
         <TextInput testID="cidade" accessibilityLabel="Cidade onde mora" value={cidade} onChangeText={setCidade} placeholder="ex.: Belo Horizonte, MG"
           placeholderTextColor={cor.suave} style={campo} maxLength={60} autoComplete="postal-address-locality" />
         {!!erros.cidade && <Text accessibilityLiveRegion="polite" style={s.erro}>{erros.cidade}</Text>}
+      </View>
+
+      <View style={{ gap: 8 }}>
+        <Secao>Medidas · para saber se a roupa serve</Secao>
+        <Text style={s.legenda}>
+          {m ? 'Em branco, uso as medidas estimadas pelo seu corpo 3D (aparecem em cinza). ' : ''}Meça com fita em volta do corpo, sem apertar.
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {CAMPOS_MEDIDA.map(([k, rotulo]) => (
+            <View key={k} style={{ flex: 1, gap: 4 }}>
+              <Text style={s.titulo}>{rotulo}</Text>
+              <TextInput testID={`medida-${k}`} accessibilityLabel={k === 'calcado' ? 'Numeração do calçado' : `${rotulo} em centímetros`}
+                value={med[k]} onChangeText={(v) => setMed((x) => ({ ...x, [k]: v }))} keyboardType="decimal-pad" maxLength={5}
+                placeholder={k !== 'calcado' && m && m[k] ? String(m[k]) : k === 'calcado' ? 'nº' : 'cm'}
+                placeholderTextColor={cor.suave} style={[campo, { paddingHorizontal: 10 }]} />
+              {!!erros[k] && <Text accessibilityLiveRegion="polite" style={s.erro}>{erros[k]}</Text>}
+            </View>
+          ))}
+        </View>
+        {(() => {
+          const t = tamanhoSugerido({
+            busto: lerNumero(med.busto) || m?.busto, cintura: lerNumero(med.cintura) || m?.cintura, quadril: lerNumero(med.quadril) || m?.quadril,
+          });
+          return t ? <Text style={s.legenda}>Seu tamanho de roupa fica por volta de {t}.</Text> : null;
+        })()}
       </View>
 
       <View style={{ gap: 8 }}>

@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { novoId } from './camadas';
 import { GRUPOS, normalizarClassificacao, type Grupo } from './guardaRoupa';
+import type { Nota, Registro } from './gosto';
 
 /** Grupos do guarda-roupa (nome mantido por compatibilidade). */
 export const CATEGORIAS = GRUPOS;
@@ -10,13 +11,17 @@ export type Categoria = Grupo;
 export type Peca = {
   id: string; uri: string; categoria: Categoria; tipo?: string; cores?: string[];
   nome?: string; w: number; h: number; criadaEm: number;
+  /** Etiqueta (PP…XGG, 34…54) ou numeração do calçado. */
+  tamanho?: string;
+  /** Medidas da própria peça, em volta (cm). */
+  medidas?: { busto?: number; cintura?: number; quadril?: number };
 };
 export type FotoUsuaria = { id: string; uri: string; w: number; h: number; criadaEm: number };
 export type Look = { id: string; uri: string; pecas: string[]; criadoEm: number };
 
 const CHAVES = {
   pecas: 'provador:pecas', fotos: 'provador:fotos', looks: 'provador:looks', fotoAtual: 'provador:fotoAtual',
-  perfil: 'provador:perfil', corpo: 'provador:corpo',
+  perfil: 'provador:perfil', corpo: 'provador:corpo', combinacoes: 'provador:combinacoes', gosto: 'provador:gosto',
 };
 
 async function ler<T>(chave: string): Promise<T[]> {
@@ -73,11 +78,22 @@ export async function adicionarPeca(p: Omit<Peca, 'id' | 'criadaEm'>): Promise<P
   await gravar(CHAVES.pecas, [...(await listarPecas()), nova]);
   return nova;
 }
+export async function atualizarPeca(id: string, m: Partial<Omit<Peca, 'id' | 'uri' | 'criadaEm' | 'w' | 'h'>>): Promise<void> {
+  const todas = await listarPecas();
+  await gravar(CHAVES.pecas, todas.map((p) => (p.id === id ? { ...p, ...m } : p)));
+}
 export async function apagarPeca(id: string): Promise<void> {
   const todas = await listarPecas();
   const alvo = todas.find((p) => p.id === id);
   await gravar(CHAVES.pecas, todas.filter((p) => p.id !== id));
   if (alvo) await apagarImagem(alvo.uri);
+  // tira a peça das combinações salvas; a que ficar vazia é apagada
+  const combos = await listarCombinacoes();
+  if (combos.some((c) => c.pecas.includes(id))) {
+    const restantes = combos.map((c) => ({ ...c, pecas: c.pecas.filter((x) => x !== id) }));
+    for (const c of restantes) if (!c.pecas.length && c.foto) await apagarImagem(c.foto.uri);
+    await gravar(CHAVES.combinacoes, restantes.filter((c) => c.pecas.length));
+  }
 }
 
 // Fotos da usuária
@@ -106,6 +122,8 @@ export const listarLooks = () => ler<Look>(CHAVES.looks);
 export async function adicionarLook(l: Omit<Look, 'id' | 'criadoEm'>): Promise<Look> {
   const novo: Look = { ...l, id: novoId('l'), criadoEm: Date.now() };
   await gravar(CHAVES.looks, [novo, ...(await listarLooks())]);
+  // provou e salvou: sinal fraco de que gostou
+  await registrarGosto({ pecas: novo.pecas, nota: 0, salvo: true });
   return novo;
 }
 export async function apagarLook(id: string): Promise<void> {
@@ -115,8 +133,64 @@ export async function apagarLook(id: string): Promise<void> {
   if (alvo) await apagarImagem(alvo.uri);
 }
 
+// Combinações montadas (só a lista de peças; peças apagadas somem da combinação)
+export type Combinacao = {
+  id: string; pecas: string[]; ocasiao?: string; estilo?: string; criadaEm: number;
+  /** Avaliação dela: gostei (1), neutro (0), não gostei (−1). */
+  nota?: Nota;
+  /** Foto real dela vestindo o look. */
+  foto?: { uri: string; w: number; h: number };
+};
+export const listarCombinacoes = () => ler<Combinacao>(CHAVES.combinacoes);
+export async function adicionarCombinacao(c: Omit<Combinacao, 'id' | 'criadaEm'>): Promise<Combinacao> {
+  const nova: Combinacao = { ...c, id: novoId('m'), criadaEm: Date.now() };
+  await gravar(CHAVES.combinacoes, [nova, ...(await listarCombinacoes())]);
+  await registrarGosto({ pecas: nova.pecas, nota: nova.nota ?? 0, salvo: true, ocasiao: nova.ocasiao, combinacao: nova.id, foto: !!nova.foto });
+  return nova;
+}
+/** Atualiza uma combinação e o que o app aprende com ela (nota e foto). */
+/** Devolve false se a combinação não existe mais (foi apagada em outra tela). */
+export async function atualizarCombinacao(id: string, m: Partial<Pick<Combinacao, 'pecas' | 'nota' | 'foto' | 'ocasiao' | 'estilo'>>): Promise<boolean> {
+  const todas = await listarCombinacoes();
+  const alvo = todas.find((c) => c.id === id);
+  if (!alvo) return false;
+  const nova = { ...alvo, ...m };
+  await gravar(CHAVES.combinacoes, todas.map((c) => (c.id === id ? nova : c)));
+  if (alvo.foto && alvo.foto.uri !== nova.foto?.uri) await apagarImagem(alvo.foto.uri);
+  await registrarGosto({ pecas: nova.pecas, nota: nova.nota ?? 0, salvo: true, ocasiao: nova.ocasiao, combinacao: id, foto: !!nova.foto });
+  return true;
+}
+export async function apagarCombinacao(id: string): Promise<void> {
+  const todas = await listarCombinacoes();
+  const alvo = todas.find((c) => c.id === id);
+  await gravar(CHAVES.combinacoes, todas.filter((c) => c.id !== id));
+  if (alvo?.foto) await apagarImagem(alvo.foto.uri);
+  // o que ela ensinou continua valendo, exceto o "salvei" sem avaliação
+  const regs = await listarRegistros();
+  await gravar(CHAVES.gosto, regs.filter((r) => !(r.combinacao === id && r.nota === 0 && !r.foto)));
+}
+
+// Gosto: avaliações que ensinam as sugestões
+const MAX_REGISTROS = 500;
+export const listarRegistros = () => ler<Registro>(CHAVES.gosto);
+/** Grava uma avaliação; se for de uma combinação salva, substitui a anterior dela. */
+export async function registrarGosto(r: Omit<Registro, 'id' | 'criadoEm'>): Promise<void> {
+  const mesmoLook = (x: Registro) => x.pecas.length === r.pecas.length && x.pecas.every((i) => r.pecas.includes(i));
+  // ao salvar um look já avaliado na sugestão, a avaliação passa a ser a da combinação (não conta duas vezes)
+  // avaliar de novo o mesmo look (ou provar de novo) substitui o registro anterior
+  const regs = (await listarRegistros()).filter((x) => !(r.combinacao
+    ? x.combinacao === r.combinacao || (!x.combinacao && mesmoLook(x))
+    : !x.combinacao && !!x.salvo === !!r.salvo && mesmoLook(x)));
+  const novo: Registro = { ...r, id: novoId('g'), criadoEm: Date.now() };
+  await gravar(CHAVES.gosto, [...regs, novo].slice(-MAX_REGISTROS));
+}
+
 // Perfil
-export type Perfil = { peso?: number; altura?: number; idade?: number; cidade?: string; biotipo?: string };
+export type Perfil = {
+  peso?: number; altura?: number; idade?: number; cidade?: string; biotipo?: string;
+  /** Medidas digitadas (cm) e numeração do calçado; valem mais que as do corpo 3D. */
+  busto?: number; cintura?: number; quadril?: number; calcado?: number;
+};
 export const lerPerfil = async (): Promise<Perfil> => (await lerObjeto<Perfil>(CHAVES.perfil)) ?? {};
 export const salvarPerfil = (p: Perfil) => gravar(CHAVES.perfil, p);
 
