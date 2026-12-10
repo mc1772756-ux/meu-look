@@ -1,0 +1,36 @@
+"""Pose (33 pontos) + segmentação por classes (fundo, cabelo, pele, rosto, roupa, outros)."""
+import sys, json, numpy as np, cv2, mediapipe as mp
+from mediapipe.tasks import python as mpt
+from mediapipe.tasks.python import vision
+
+D = '/tmp/claude-0/s/787726407747/scratchpad/vto/'
+U = '/root/.claude/uploads/3993f1ec-4a17-5f94-aa91-541efbf17f78/'
+FOTOS = {'pessoa': U + 'f28a8ed8-image.jpg', 'vestido': U + 'f7db235c-image.jpg'}
+
+pose = vision.PoseLandmarker.create_from_options(vision.PoseLandmarkerOptions(
+    base_options=mpt.BaseOptions(model_asset_path=D + 'modelos/pose.task'), output_segmentation_masks=True))
+seg = vision.ImageSegmenter.create_from_options(vision.ImageSegmenterOptions(
+    base_options=mpt.BaseOptions(model_asset_path=D + 'modelos/seg.tflite'), output_category_mask=True))
+
+CORES = np.array([[0,0,0],[40,40,160],[120,180,250],[60,120,230],[80,200,80],[200,80,200]], np.uint8)
+for nome, f in FOTOS.items():
+    bgr = cv2.imread(f)
+    # aumenta a resolução para os modelos (fotos pequenas)
+    esc = 1024 / max(bgr.shape[:2])
+    bgr = cv2.resize(bgr, None, fx=esc, fy=esc, interpolation=cv2.INTER_CUBIC)
+    cv2.imwrite(D + f'{nome}.png', bgr)
+    img = mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+    r = pose.detect(img)
+    h, w = bgr.shape[:2]
+    pts = [[l.x * w, l.y * h, l.visibility] for l in r.pose_landmarks[0]]
+    json.dump(pts, open(D + f'{nome}_pose.json', 'w'))
+    cls = np.squeeze(seg.segment(img).category_mask.numpy_view()).astype(np.uint8)
+    np.save(D + f'{nome}_cls.npy', cls)
+    np.save(D + f'{nome}_pessoa.npy', (np.squeeze(r.segmentation_masks[0].numpy_view()) * 255).astype(np.uint8))
+    vis = (0.5 * bgr + 0.5 * CORES[cls]).astype(np.uint8)
+    for i, (x, y, v) in enumerate(pts):
+        if i in (11,12,13,14,15,16,23,24,25,26,27,28):
+            cv2.circle(vis, (int(x), int(y)), 6, (0, 0, 255), -1)
+            cv2.putText(vis, str(i), (int(x)+6, int(y)), 0, 0.5, (255,255,255), 1)
+    cv2.imwrite(D + f'{nome}_analise.png', vis)
+    print(nome, (w, h), 'classes:', np.bincount(cls.ravel(), minlength=6))

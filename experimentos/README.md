@@ -1,0 +1,14 @@
+# Experimentos: prova virtual mais realista (sem IA generativa)
+
+Esta pasta guarda só os scripts; as fotos de teste não estão no repositório.
+Os caminhos das fotos estão fixos no começo de cada script. Para rodar com outras fotos, troque esses caminhos.
+
+- `analisar.py`: detecta a pose (MediaPipe Pose, 33 pontos) e segmenta o corpo por classes (fundo, cabelo, pele, rosto, roupa).
+- `provar.py`: gera as etapas A–D:
+  - A: colagem simples.
+  - B: deforma a roupa pela pose (piecewise affine entre ombros, quadril, joelhos e tornozelos) e apaga a roupa original.
+  - C: braços, cabelo e rosto da pessoa ficam na frente; o decote recebe o tom de pele dela; o ombro escondido pelo cabelo da modelo é reconstruído por espelhamento.
+  - D: modelo 2.5D do corpo (silhueta inflada → profundidade → normais) usado para luz e sombra, sombra dos braços, ajuste de cor e grão.
+- `render3d.py`: renderiza o modelo 3D com a roupa como textura.
+
+Dependências: `mediapipe scikit-image opencv-python-headless scipy matplotlib`, mais os modelos `pose_landmarker_heavy.task` e `selfie_multiclass_256x256.tflite` em `modelos/`.
