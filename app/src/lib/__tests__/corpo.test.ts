@@ -1,5 +1,5 @@
 import {
-  POSES, avisosDaFoto, gerarMalha, medidas, volumeEsperadoLitros, volumeLitros, medirSilhueta, montarCorpo, perimetroElipse, projetar,
+  POSES, POSES_AVATAR, posar, avisosDaFoto, gerarMalha, medidas, volumeEsperadoLitros, volumeLitros, medirSilhueta, montarCorpo, perimetroElipse, projetar,
   segmentarPessoa, sentidoDoLado, type Pose, type Silhueta,
 } from '../corpo';
 import { borrar, fotoSintetica, forma } from './sinteticos';
@@ -98,6 +98,18 @@ function silhuetasCom(extra: (px: Uint8ClampedArray, p: Pose) => void): Record<P
   return r;
 }
 
+function pintarBracos(px: Uint8ClampedArray, p: Pose) {
+  if (p === 'direita' || p === 'esquerda') return;
+  // braço do ombro (y≈30+0.2·ALT) até a mão (y≈30+0.55·ALT), afastado ~6 px do tronco
+  for (let y = 30 + Math.round(ALT * 0.19); y < 30 + ALT * 0.55; y++) {
+    const t = (y - 30) / ALT;
+    const d = t < 0.27 ? 0 : 6 + (t - 0.27) * 40;
+    const borda = 0.12 * ALT - (t < 0.36 ? (t - 0.2) * 0.125 * ALT : 0.02 * ALT);
+    pintar(px, Math.round(W / 2 + borda + d - 2), Math.round(W / 2 + borda + d + 7), y, y);
+    pintar(px, Math.round(W / 2 - borda - d - 7), Math.round(W / 2 - borda - d + 2), y, y);
+  }
+}
+
 test('cabelo armado não vira chapéu: a cabeça fica com tamanho de cabeça', () => {
   const alturaCm = 165;
   const s = silhuetasCom((px) => pintar(px, 50, 190, 32, 60)); // cabelo bem largo no topo
@@ -110,17 +122,7 @@ test('cabelo armado não vira chapéu: a cabeça fica com tamanho de cabeça', (
 test('acha os braços afastados do corpo e o busto não soma o braço', () => {
   const alturaCm = 165;
   const semBraco = medidas(montarCorpo(silhuetas(), alturaCm));
-  const s = silhuetasCom((px, p) => {
-    if (p === 'direita' || p === 'esquerda') return;
-    // braço do ombro (y≈30+0.2·ALT) até a mão (y≈30+0.55·ALT), afastado ~6 px do tronco
-    for (let y = 30 + Math.round(ALT * 0.19); y < 30 + ALT * 0.55; y++) {
-      const t = (y - 30) / ALT;
-      const d = t < 0.27 ? 0 : 6 + (t - 0.27) * 40;
-      const borda = 0.12 * ALT - (t < 0.36 ? (t - 0.2) * 0.125 * ALT : 0.02 * ALT);
-      pintar(px, Math.round(W / 2 + borda + d - 2), Math.round(W / 2 + borda + d + 7), y, y);
-      pintar(px, Math.round(W / 2 - borda - d - 7), Math.round(W / 2 - borda - d + 2), y, y);
-    }
-  });
+  const s = silhuetasCom(pintarBracos);
   const c = montarCorpo(s, alturaCm);
   expect(c.bracos?.length).toBe(2);
   const [e, d] = c.bracos!;
@@ -176,4 +178,35 @@ test('peso e idade: volume esperado sobe com o peso e o ajuste só mexe na profu
   expect(t(pesada)).toBeCloseTo(t(sem));
   // com diagonal, as fotos mandam
   expect(montarCorpo(s, 165, [{ pose: 'frente-direita', sil: s.direita }], { peso: 200 }).ajustePeso).toBe(1);
+});
+
+test('poses do avatar: pé no chão, T abre os braços, sentada encurta, tronco não se mexe', () => {
+  const s = silhuetasCom(pintarBracos);
+  const mal = gerarMalha(montarCorpo(s, 165));
+  expect(mal.esqueleto?.pernas.length).toBe(2);
+  expect(mal.esqueleto?.bracos.filter(Boolean).length).toBe(2);
+  const ext = (m: typeof mal, eixo: number, parte?: number[]) => {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < m.pos.length / 3; i++) {
+      if (parte && !parte.includes(m.parte![i])) continue;
+      lo = Math.min(lo, m.pos[i * 3 + eixo]); hi = Math.max(hi, m.pos[i * 3 + eixo]);
+    }
+    return [lo, hi];
+  };
+  for (const p of POSES_AVATAR) {
+    const m = posar(mal, p);
+    expect(m.pos.length).toBe(mal.pos.length);
+    expect(ext(m, 1)[0]).toBeCloseTo(0, 5); // pé no chão
+  }
+  const largura = (m: typeof mal) => { const [a, b] = ext(m, 0); return b - a; };
+  expect(largura(posar(mal, 'em T'))).toBeGreaterThan(largura(mal) * 1.3);
+  expect(largura(posar(mal, 'em pé'))).toBeLessThan(largura(posar(mal, 'em T')) * 0.6);
+  expect(ext(posar(mal, 'sentada'), 1)[1]).toBeLessThan(ext(mal, 1)[1] * 0.85);
+  // sentada: joelhos vão para a frente
+  expect(ext(posar(mal, 'sentada'), 2, [1, 2])[1]).toBeGreaterThan(ext(mal, 2, [1, 2])[1] + 20);
+  // a forma do tronco é a mesma (só translada)
+  const t0 = ext(mal, 0, [0]), t1 = ext(posar(mal, 'andando'), 0, [0]);
+  expect(t1[1] - t1[0]).toBeCloseTo(t0[1] - t0[0], 3);
+  // corpo antigo sem esqueleto: devolve a mesma malha
+  expect(posar({ pos: mal.pos, tris: mal.tris }, 'em T').pos).toBe(mal.pos);
 });

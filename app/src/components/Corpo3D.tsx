@@ -2,12 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Canvas, Vertices } from '@shopify/react-native-skia';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import { gerarMalha, projetar, type Corpo } from '../lib/corpo';
+import { POSES_AVATAR, gerarMalha, posar, projetar, type Corpo, type PoseAvatar } from '../lib/corpo';
 import { Chip, cor, s, sombra } from './ui';
 
-/** Corpo 3D girável: arraste para os lados para girar, para cima/baixo para inclinar. */
+const NOME_POSE: Record<PoseAvatar, string> = { fotos: 'Como nas fotos', 'em pé': 'Em pé', 'em T': 'Em T', sentada: 'Sentada', andando: 'Andando' };
+
+/** Avatar 3D girável: arraste para os lados para girar, para cima/baixo para inclinar. Muda de pose pelos chips. */
 export function Corpo3D({ corpo, largura, altura }: { corpo: Corpo; largura: number; altura: number }) {
-  const malha = useMemo(() => gerarMalha(corpo), [corpo]);
+  const base = useMemo(() => gerarMalha(corpo), [corpo]);
+  const [pose, setPose] = useState<PoseAvatar>('em pé');
+  const malha = useMemo(() => posar(base, pose), [base, pose]);
+  // corpos salvos antes dos braços não têm esqueleto: só a pose das fotos
+  const temPoses = !!base.esqueleto && base.esqueleto.pernas.length === 2;
   const [giro, setGiro] = useState(0.5);
   const [incl, setIncl] = useState(0.08);
   const [girando, setGirando] = useState(false);
@@ -34,7 +40,15 @@ export function Corpo3D({ corpo, largura, altura }: { corpo: Corpo; largura: num
     },
   });
 
-  const escala = (altura * 0.9) / corpo.alturaCm;
+  // cabe em pé e de braços abertos, em qualquer giro: usa a altura e o maior raio em volta do eixo
+  const escala = useMemo(() => {
+    let alto = 1, raio = 1;
+    for (let i = 0; i < malha.pos.length; i += 3) {
+      alto = Math.max(alto, malha.pos[i + 1]);
+      raio = Math.max(raio, Math.hypot(malha.pos[i], malha.pos[i + 2]));
+    }
+    return Math.min((altura * 0.9) / Math.max(alto, corpo.alturaCm * 0.6), (largura * 0.92) / (2 * raio));
+  }, [malha, altura, largura, corpo.alturaCm]);
   const { pontos, cores } = useMemo(
     () => projetar(malha, giro, incl, escala, largura / 2, altura * 0.95),
     [malha, giro, incl, escala, largura, altura],
@@ -49,6 +63,13 @@ export function Corpo3D({ corpo, largura, altura }: { corpo: Corpo; largura: num
           </Canvas>
         </View>
       </GestureDetector>
+      {temPoses && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }} accessibilityRole="radiogroup" accessibilityLabel="Pose do avatar">
+          {([...POSES_AVATAR, 'fotos'] as PoseAvatar[]).map((p) => (
+            <Chip key={p} titulo={NOME_POSE[p]} ativo={pose === p} onPress={() => setPose(p)} testID={`pose-avatar-${p}`} />
+          ))}
+        </View>
+      )}
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
         <Text style={s.legenda}>Arraste para girar</Text>
         <Chip titulo={girando ? '⏸ Parar' : '↻ Girar sozinho'} ativo={girando} onPress={() => setGirando((g) => !g)} />

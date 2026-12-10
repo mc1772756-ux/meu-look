@@ -328,7 +328,7 @@ function acharBracos(
     }
     const serie: Anel[] = [];
     // prolonga até o ombro
-    for (let y = yOmbro - passo * 0.5; y > yAxila + passo * 0.5; y -= passo) {
+    for (let y = yOmbro - rAxila; y > yAxila + passo * 0.5; y -= passo) { // topo do braço fica abaixo da linha do ombro
       const t = troncoEm(y);
       let cx = c[0] + incl * (y - yAxila);
       if (t) {
@@ -638,7 +638,14 @@ export function medidas(c: Corpo): Medidas {
 
 // ---------------------------------------------------------------- malha
 
-export type Malha = { pos: Float32Array; tris: Uint32Array };
+/** `parte` de cada vértice: 0 tronco e cabeça, 1/2 perna esquerda/direita, 3/4 braço esquerdo/direito. */
+export type Malha = { pos: Float32Array; tris: Uint32Array; parte?: Uint8Array; esqueleto?: Esqueleto };
+type Junta = [number, number, number];
+/** Juntas na pose das fotos (cm). Braço: ombro, ângulo com a vertical (rad) e comprimento. */
+export type Esqueleto = {
+  pernas: { quadril: Junta; joelho: Junta }[]; // [esquerda, direita]
+  bracos: ({ ombro: Junta; cotovelo: Junta; ang: number; lado: 1 | -1 } | null)[]; // [esquerdo, direito]
+};
 
 /** Catmull-Rom entre anéis: um anel intermediário em cada vão (silhueta sem quinas). */
 function refinar(serie: { y: number; e: Elipse }[]): { y: number; e: Elipse }[] {
@@ -659,8 +666,11 @@ function refinar(serie: { y: number; e: Elipse }[]): { y: number; e: Elipse }[] 
 export function gerarMalha(c: Corpo, lados = 32): Malha {
   const pos: number[] = [];
   const tris: number[] = [];
+  const parte: number[] = [];
+  let parteAtual = 0;
   const anel = (y: number, e: Elipse) => {
     const base = pos.length / 3;
+    for (let k = 0; k < lados; k++) parte.push(parteAtual);
     for (let k = 0; k < lados; k++) {
       const t = (k / lados) * Math.PI * 2;
       pos.push(e.cx + e.rx * Math.cos(t), y, e.cz + e.rz * Math.sin(t));
@@ -679,9 +689,9 @@ export function gerarMalha(c: Corpo, lados = 32): Malha {
   const tampa = (b0: number, y: number, e: Elipse, dy: number) => {
     // anel copiado: a tampa não entorta as normais da lateral (senão aparece uma faixa clara na borda)
     const b = pos.length / 3;
-    for (let k = 0; k < lados; k++) pos.push(pos[(b0 + k) * 3], pos[(b0 + k) * 3 + 1], pos[(b0 + k) * 3 + 2]);
+    for (let k = 0; k < lados; k++) { pos.push(pos[(b0 + k) * 3], pos[(b0 + k) * 3 + 1], pos[(b0 + k) * 3 + 2]); parte.push(parteAtual); }
     const centro = pos.length / 3;
-    pos.push(e.cx, y + dy, e.cz);
+    pos.push(e.cx, y + dy, e.cz); parte.push(parteAtual);
     for (let k = 0; k < lados; k++) tri(b + k, b + ((k + 1) % lados), centro, [e.cx, y - dy, e.cz]);
   };
   /** Ponta arredondada: anéis que encolhem como um quarto de círculo (sem bico nem quina). */
@@ -714,6 +724,8 @@ export function gerarMalha(c: Corpo, lados = 32): Malha {
   const tronco = c.aneis.filter((a) => a.e.length === 1).map((a) => ({ y: a.y, e: a.e[0] }));
   tubo(tronco, { tampa: 0.3 }, { tampa: 0.5 });
   const fimTronco = tronco[tronco.length - 1];
+  const A = c.alturaCm;
+  const esqueleto: Esqueleto = { pernas: [], bracos: [null, null] };
   for (const j of [0, 1]) {
     const perna = c.aneis.filter((a) => a.e.length === 2).map((a) => ({ y: a.y, e: a.e[j] }));
     // a perna começa um pouco dentro do tronco e alargada até a borda do quadril, sem degrau na virilha
@@ -724,10 +736,110 @@ export function gerarMalha(c: Corpo, lados = 32): Malha {
       const cx = borda - Math.sign(borda - p0.cx) * rx;
       perna.unshift({ y: fimTronco.y + 0.8, e: { cx, cz: (p0.cz + t.cz) / 2, rx, rz: Math.max(p0.rz, t.rz * 0.92) } });
     }
-    tubo(perna, { aberta: true }, { tampa: 0.5 }); // a boca de cima fica escondida dentro do tronco
+    if (perna.length) {
+      // quadril um pouco acima da virilha; joelho a ~28,5% da altura (proporções médias)
+      const topo = perna[0];
+      const perto = (y: number) => perna.reduce((m, p) => (Math.abs(p.y - y) < Math.abs(m.y - y) ? p : m));
+      const yJ = A * 0.285, pj = perto(yJ);
+      esqueleto.pernas.push({ quadril: [topo.e.cx, topo.y + A * 0.03, topo.e.cz], joelho: [pj.e.cx, yJ, pj.e.cz] });
+    }
+    parteAtual = 1 + j;
+    tubo(perna, { tampa: 0.3 }, { tampa: 0.5 }); // tampa rasa em cima: some dentro do tronco, mas fecha a perna ao andar
   }
-  for (const b of c.bracos ?? []) tubo(b.map((a) => ({ y: a.y, e: a.e[0] })), { domo: 3 }, { domo: 1.5 }); // ombro e mão arredondados
-  return { pos: new Float32Array(pos), tris: new Uint32Array(tris) };
+  for (const b of c.bracos ?? []) {
+    if (b.length < 2) continue;
+    const lado = b[0].e[0].cx < 0 ? -1 : 1;
+    const o = b[0], f = b[b.length - 1];
+    const dx = Math.abs(f.e[0].cx - o.e[0].cx), dy = o.y - f.y;
+    const comp = Math.hypot(dx, dy);
+    const ang = Math.atan2(dx, dy);
+    // cotovelo a ~55% do ombro até a ponta da mão
+    const k = 0.55;
+    // a junta do ombro fica um raio abaixo do topo do braço (senão o ombro "sobe" ao baixar o braço)
+    const yO = o.y - o.e[0].rx;
+    esqueleto.bracos[lado < 0 ? 0 : 1] = {
+      ombro: [o.e[0].cx + lado * Math.sin(ang) * o.e[0].rx, yO, o.e[0].cz], ang, lado,
+      cotovelo: [o.e[0].cx + lado * Math.sin(ang) * comp * k, o.y - Math.cos(ang) * comp * k, o.e[0].cz],
+    };
+    parteAtual = lado < 0 ? 3 : 4;
+    tubo(b.map((a) => ({ y: a.y, e: a.e[0] })), { domo: o.e[0].rx * 0.7 }, { domo: 1.5 }); // ombro e mão arredondados
+  }
+  return { pos: new Float32Array(pos), tris: new Uint32Array(tris), parte: new Uint8Array(parte), esqueleto };
+}
+
+// ---------------------------------------------------------------- poses
+
+export const POSES_AVATAR = ['em pé', 'em T', 'sentada', 'andando'] as const;
+export type PoseAvatar = (typeof POSES_AVATAR)[number] | 'fotos';
+
+/** Ângulos (graus) de cada pose. Quadril/ombro positivo = para a frente; joelho/cotovelo = dobra. */
+type Angulos = {
+  quadril: [number, number]; joelho: [number, number];
+  /** abertura do braço em relação à vertical, no plano da frente (null = como nas fotos) */
+  abertura: number | null;
+  ombro: [number, number]; cotovelo: [number, number];
+};
+const ANG: Record<Exclude<PoseAvatar, 'fotos'>, Angulos> = {
+  'em pé': { quadril: [0, 0], joelho: [0, 0], abertura: 8, ombro: [0, 0], cotovelo: [5, 5] },
+  'em T': { quadril: [0, 0], joelho: [0, 0], abertura: 88, ombro: [0, 0], cotovelo: [0, 0] },
+  sentada: { quadril: [88, 88], joelho: [88, 88], abertura: 10, ombro: [22, 22], cotovelo: [45, 45] },
+  andando: { quadril: [22, -14], joelho: [6, 24], abertura: 7, ombro: [-16, 18], cotovelo: [10, 25] },
+};
+
+type Vet = [number, number, number];
+/** Gira `p` em torno de `c` no plano y–z (eixo x): ângulo positivo leva o que está abaixo para a frente. */
+const giraX = (p: Vet, c: Vet, a: number): Vet => {
+  const dy = p[1] - c[1], dz = p[2] - c[2], co = Math.cos(a), si = Math.sin(a);
+  return [p[0], c[1] + co * dy + si * dz, c[2] - si * dy + co * dz];
+};
+/** Gira `p` em torno de `c` no plano x–y (eixo z), anti-horário. */
+const giraZ = (p: Vet, c: Vet, a: number): Vet => {
+  const dx = p[0] - c[0], dy = p[1] - c[1], co = Math.cos(a), si = Math.sin(a);
+  return [c[0] + co * dx - si * dy, c[1] + si * dx + co * dy, p[2]];
+};
+const mistura = (a: Vet, b: Vet, t: number): Vet => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+/**
+ * Coloca o avatar numa pose. Cada perna gira no quadril e no joelho, cada braço no ombro
+ * (abertura e para a frente) e no cotovelo; perto das juntas a dobra é misturada para não abrir fresta.
+ * No fim, o corpo desce ou sobe até o pé encostar no chão (y = 0).
+ */
+export function posar(mal: Malha, pose: PoseAvatar): Malha {
+  if (pose === 'fotos' || !mal.parte || !mal.esqueleto) return mal;
+  const g = ANG[pose], rad = Math.PI / 180, E = mal.esqueleto;
+  const out = new Float32Array(mal.pos.length);
+  const zona = 4; // cm de mistura em volta das juntas
+  for (let i = 0; i < mal.parte.length; i++) {
+    let p: Vet = [mal.pos[i * 3], mal.pos[i * 3 + 1], mal.pos[i * 3 + 2]];
+    const parte = mal.parte[i];
+    if (parte === 1 || parte === 2) {
+      const j = parte - 1, perna = E.pernas[j];
+      if (perna) {
+        const { quadril, joelho } = perna;
+        // canela: dobra no joelho (para trás), com mistura perto dele
+        const t = Math.min(1, Math.max(0, (joelho[1] + zona - p[1]) / (2 * zona)));
+        if (t > 0) p = mistura(p, giraX(p, joelho, -g.joelho[j] * rad), t);
+        p = giraX(p, quadril, g.quadril[j] * rad);
+      }
+    } else if (parte === 3 || parte === 4) {
+      const j = parte - 3, b = E.bracos[j];
+      if (b) {
+        const { ombro, cotovelo, ang, lado } = b;
+        // antebraço: dobra no cotovelo (para a frente)
+        const dist = (q: Vet, r: Vet) => Math.hypot(q[0] - r[0], q[1] - r[1]);
+        const dO = dist(p, ombro), dC = Math.hypot(cotovelo[0] - ombro[0], cotovelo[1] - ombro[1]);
+        const t = Math.min(1, Math.max(0, (dO - dC + zona) / (2 * zona)));
+        if (t > 0) p = mistura(p, giraX(p, cotovelo, g.cotovelo[j] * rad), t);
+        if (g.abertura != null) p = giraZ(p, ombro, lado * (g.abertura * rad - ang));
+        p = giraX(p, ombro, g.ombro[j] * rad);
+      }
+    }
+    out[i * 3] = p[0]; out[i * 3 + 1] = p[1]; out[i * 3 + 2] = p[2];
+  }
+  let ymin = Infinity;
+  for (let i = 1; i < out.length; i += 3) ymin = Math.min(ymin, out[i]);
+  for (let i = 1; i < out.length; i += 3) out[i] -= ymin;
+  return { ...mal, pos: out };
 }
 
 const cacheNormais = new WeakMap<Malha, Float32Array>();
