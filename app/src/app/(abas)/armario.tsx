@@ -27,9 +27,11 @@ export default function GuardaRoupa() {
   }
 
   const contagem = contarPorGrupo(pecas);
-  const filtradas = pecas.filter((p) => (!grupo || p.categoria === grupo) && (!tipo || p.tipo === tipo));
-  const secoes = GRUPOS.map((g) => ({ g, itens: filtradas.filter((p) => p.categoria === g) })).filter((x) => x.itens.length);
   const tiposComPeca = grupo ? TIPOS[grupo].filter((t) => pecas.some((p) => p.categoria === grupo && p.tipo === t)) : [];
+  // se a última peça do tipo escolhido foi apagada, volta a mostrar todos
+  const tipoAtivo = tipo && tiposComPeca.includes(tipo) ? tipo : null;
+  const filtradas = pecas.filter((p) => (!grupo || p.categoria === grupo) && (!tipoAtivo || p.tipo === tipoAtivo));
+  const secoes = GRUPOS.map((g) => ({ g, itens: filtradas.filter((p) => p.categoria === g) })).filter((x) => x.itens.length);
 
   const cartao = (item: Peca) => (
     <Pressable key={item.id}
@@ -68,8 +70,8 @@ export default function GuardaRoupa() {
         {grupo && tiposComPeca.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingTop: 8 }}>
-            <Chip titulo="Todos os tipos" ativo={!tipo} onPress={() => setTipo(null)} />
-            {tiposComPeca.map((t) => <Chip key={t} titulo={t} ativo={tipo === t} onPress={() => setTipo(t)} />)}
+            <Chip titulo="Todos os tipos" ativo={!tipoAtivo} onPress={() => setTipo(null)} />
+            {tiposComPeca.map((t) => <Chip key={t} titulo={t} ativo={tipoAtivo === t} onPress={() => setTipo(t)} />)}
           </ScrollView>
         )}
         {!secoes.length && <Text style={[s.vazioTexto, { marginTop: 30 }]}>Nenhuma peça aqui ainda.</Text>}

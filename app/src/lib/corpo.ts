@@ -212,10 +212,8 @@ export function sentidoDoLado(s: Silhueta, padrao: 1 | -1): 1 | -1 {
 }
 
 function suavizar(v: number[]): number[] {
-  return v.map((x, i) => {
-    const viz = [v[i - 1], x, v[i + 1]].filter((y) => y !== undefined);
-    return mediana(viz);
-  });
+  // nas pontas fica o próprio valor (mediana de 2 puxaria para o maior)
+  return v.map((x, i) => (i === 0 || i === v.length - 1 ? x : mediana([v[i - 1], x, v[i + 1]])));
 }
 
 export function montarCorpo(s: Record<Pose, Silhueta>, alturaCm: number): Corpo {

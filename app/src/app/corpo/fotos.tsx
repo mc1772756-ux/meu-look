@@ -62,10 +62,12 @@ export default function FotosCorpo() {
   }
 
   function ajustar(pose: Pose, d: number) {
-    const f = fotos[pose];
-    if (!f) return;
-    const tol = Math.max(3, Math.min(40, f.tol + d));
-    setFotos((v) => ({ ...v, [pose]: { ...f, tol, ...analisar(f.bmp, tol) } }));
+    setFotos((v) => {
+      const f = v[pose];
+      if (!f) return v;
+      const tol = Math.max(3, Math.min(40, f.tol + d));
+      return { ...v, [pose]: { ...f, tol, ...analisar(f.bmp, tol) } };
+    });
   }
 
   const alturaCm = lerAltura(altura);

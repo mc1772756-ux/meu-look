@@ -122,7 +122,11 @@ export const salvarPerfil = (p: Perfil) => gravar(CHAVES.perfil, p);
 
 // Corpo 3D (o tipo vem de corpo.ts; aqui só é gravado)
 export type CorpoSalvo = { criadoEm: number; alturaCm: number; fotos: string[]; dados: unknown };
-export const lerCorpo = () => lerObjeto<CorpoSalvo>(CHAVES.corpo);
+export async function lerCorpo(): Promise<CorpoSalvo | null> {
+  const c = await lerObjeto<CorpoSalvo>(CHAVES.corpo);
+  const dados = c?.dados as { aneis?: unknown } | undefined;
+  return c && Array.isArray(c.fotos) && Array.isArray(dados?.aneis) ? c : null;
+}
 export async function salvarCorpo(c: CorpoSalvo): Promise<void> {
   const antigo = await lerCorpo();
   await gravar(CHAVES.corpo, c);
