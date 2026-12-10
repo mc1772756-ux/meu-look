@@ -41,6 +41,8 @@ function listar(dir) {
 const arquivos = listar(dist)
   .map((p) => path.relative(dist, p).split(path.sep).join('/'))
   .filter((p) => !['404.html', 'sw.js', '.nojekyll', 'metadata.json'].includes(p))
+  // modelo de IA e motor wasm (~76 MB) só são baixados quando a pessoa liga o reconhecimento
+  .filter((p) => !p.startsWith('modelos/') && !p.startsWith('ort/'))
   .sort();
 
 // O nome do cache muda quando qualquer arquivo muda, assim a versão nova substitui a antiga.

@@ -5,3 +5,5 @@ ios/
 android/
 *.log
 public/canvaskit.wasm
+public/ort/
+public/modelos/*.onnx

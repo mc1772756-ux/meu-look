@@ -36,6 +36,12 @@ jobs:
           const fs=require('fs');const j=JSON.parse(fs.readFileSync('app.json','utf8'));
           j.expo.experiments={...(j.expo.experiments||{}),baseUrl:'/${{ github.event.repository.name }}'};
           fs.writeFileSync('app.json',JSON.stringify(j,null,2));"
+      # Modelo de visão do reconhecimento de peças (61 MB, fora do git), guardado entre execuções.
+      - uses: actions/cache@v4
+        with:
+          path: app/public/modelos/fashion-siglip-q4.onnx
+          key: modelo-${{ hashFiles('app/scripts/baixar-modelo.js') }}
+      - run: npm run modelo
       - run: npx expo export -p web
       # Manifesto, service worker (offline) e meta tags para instalar como app.
       - run: node scripts/pwa.js dist /${{ github.event.repository.name }}
