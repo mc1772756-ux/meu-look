@@ -233,13 +233,15 @@ function acessorio(p: PecaVestir, c: Corpo, base: Malha): Tri | null {
     const y = A * 0.6, e = em(y);
     tuboAcc(t, [y + 1.6, y - 1.6].map((yy) => ({ y: yy, cx: e.cx, cz: e.cz, rx: e.rx + 3, rz: e.rz + 3 })), 0); // por fora de qualquer roupa de cintura
   } else if (p.tipo === 'Lenço' || p.tipo === 'Bijuteria') {
-    const pesc = tronco.filter((a) => a.y > A * 0.78 && a.y < A * 0.93).reduce((m, a) => (a.e[0].rx < m.e[0].rx ? a : m));
+    const cand = tronco.filter((a) => a.y > A * 0.78 && a.y < A * 0.93);
+    if (!cand.length) return null;
+    const pesc = cand.reduce((m, a) => (a.e[0].rx < m.e[0].rx ? a : m));
     const y = pesc.y - (p.tipo === 'Lenço' ? 0.5 : 2.5), e = em(y), h = p.tipo === 'Lenço' ? 2.6 : 0.5;
     tuboAcc(t, [y + h, y - h].map((yy) => ({ y: yy, cx: e.cx, cz: e.cz, rx: e.rx + (p.tipo === 'Lenço' ? 1.1 : 0.6), rz: e.rz + (p.tipo === 'Lenço' ? 1.1 : 0.6) })), 0);
   } else if (p.tipo === 'Bolsa') {
     const y = A * 0.5, e = em(y), x = e.cx - e.rx - 11;
     caixa(t, x, y - 4, e.cz, 7, 15, 20, 0);
-    caixa(t, x + 3, y + 8, e.cz, 0.8, 22, 1.2, 0); // alça
+    caixa(t, x, y + 6, e.cz, 0.8, 7, 1.2, 0); // alça (curta, sobre a bolsa)
   } else if (p.tipo === 'Relógio') {
     const b = base.esqueleto?.bracos[0];
     if (!b) return null;

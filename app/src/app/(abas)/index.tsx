@@ -73,7 +73,7 @@ export default function ProvarNo3D() {
     return () => { vivo = false; };
   }, [sel, pecas]);
 
-  const vestiveis = useMemo(() => pecas.filter((p) => vestivel(p)), [pecas]);
+  const vestiveis = useMemo(() => pecas.filter((p) => vestivel(p) && !(p.tipo === 'Relógio' && !(salvo?.dados as Corpo | undefined)?.bracos?.length)), [pecas, salvo]);
   const semMolde = vestindo.filter((p) => !vestivel(p));
 
   if (salvo === undefined) return <View style={s.tela}><ActivityIndicator color={cor.rosa} style={{ marginTop: 40 }} /></View>;

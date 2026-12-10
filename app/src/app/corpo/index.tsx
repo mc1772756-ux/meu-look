@@ -86,7 +86,7 @@ export default function MeuCorpo() {
         )}
       </Cartao>
       <View style={{ width: lw, gap: 8 }}>
-        <Botao titulo="Provar roupas no avatar" icone="cabide" onPress={() => router.push('/')} testID="provar-3d" />
+        <Botao titulo="Provar roupas no avatar" icone="cabide" onPress={() => router.navigate('/')} testID="provar-3d" />
         <Botao titulo="Refazer com novas fotos" tipo="secundario" onPress={() => router.push('/corpo/fotos')} />
         <Botao tipo="texto" titulo="Apagar avatar e fotos" onPress={() => confirmar('Apagar o avatar 3D e todas as fotos?', async () => {
           await apagarCorpo(); setSalvo(null);
