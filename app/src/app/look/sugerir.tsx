@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { adicionarCombinacao, listarPecas, registrarGosto, type Peca } from '../../lib/armazenamento';
+import { adicionarCombinacao, atualizarCombinacao, listarPecas, registrarGosto, type Peca } from '../../lib/armazenamento';
 import type { Gosto, Nota } from '../../lib/gosto';
 import { BotoesGosto } from '../../components/BotoesGosto';
 import { ordenarParaVestir, sugerirLooks, type Filtros } from '../../lib/sugestoes';
@@ -17,7 +17,7 @@ export default function SugerirLooks() {
   const [corpo, setCorpo] = useState<MedidasCorpo>({});
   const [f, setF] = useState<Filtros>({ ocasiao: 'Dia a dia' });
   const [quantas, setQuantas] = useState(4);
-  const [salvos, setSalvos] = useState<Set<number>>(new Set());
+  const [salvos, setSalvos] = useState<Record<string, string>>({}); // chave do look → id da combinação salva
   // o gosto fica parado enquanto ela avalia, para os cards não trocarem de lugar; recarrega ao mudar filtros
   const [gosto, setGosto] = useState<Gosto | undefined>();
   const [notas, setNotas] = useState<Record<string, Nota>>({});
@@ -25,7 +25,7 @@ export default function SugerirLooks() {
 
   useFocusEffect(useCallback(() => { listarPecas().then(setTodas); medidasDaUsuaria().then(setCorpo); gostoDaUsuaria().then(setGosto); }, []));
   useEffect(() => { if (prev) setF((x) => (x.clima ? x : { ...x, clima: prev.clima, chuva: prev.chuva >= 60 })); }, [prev]);
-  useEffect(() => { setSalvos(new Set()); setQuantas(4); setNotas({}); gostoDaUsuaria().then(setGosto); }, [f]);
+  useEffect(() => { setSalvos({}); setQuantas(4); setNotas({}); gostoDaUsuaria().then(setGosto); }, [f]);
 
   if (!todas) return <View style={s.tela}><ActivityIndicator color={cor.amora} style={{ marginTop: 40 }} /></View>;
   const looks = sugerirLooks(todas, { ...f, corpo, gosto }, quantas);
@@ -71,24 +71,27 @@ export default function SugerirLooks() {
             </View>
             <BotoesGosto nota={notas[chave]} testID={`gosto-${i}`} onNota={async (n) => {
               setNotas((x) => ({ ...x, [chave]: n }));
-              await registrarGosto({ pecas: ordem.map((p) => p.id), nota: n, ocasiao: f.ocasiao });
+              // já salvo: a avaliação vai para a combinação (não conta duas vezes)
+              if (!(salvos[chave] && await atualizarCombinacao(salvos[chave], { nota: n }))) {
+                await registrarGosto({ pecas: ordem.map((p) => p.id), nota: n, ocasiao: f.ocasiao });
+              }
             }} />
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
               <Botao tipo="secundario" icone="espelho" titulo="Provar" style={{ flex: 1, paddingHorizontal: 8 }}
                 onPress={() => router.navigate({ pathname: '/', params: { vestir: ordem.map((p) => p.id).join(',') } })} />
               <Botao tipo="secundario" icone="pincel" titulo="Ajustar" style={{ flex: 1, paddingHorizontal: 8 }}
                 onPress={() => router.push({ pathname: '/look/montar', params: { pecas: ordem.map((p) => p.id).join(','), ocasiao: f.ocasiao } })} />
-              <Botao tipo={salvos.has(i) ? 'texto' : 'primario'} icone="check" titulo={salvos.has(i) ? 'Salvo' : 'Salvar'} style={{ flex: 1, paddingHorizontal: 8 }}
-                desativado={salvos.has(i)} testID={`salvar-sugestao-${i}`}
+              <Botao tipo={!!salvos[chave] ? 'texto' : 'primario'} icone="check" titulo={!!salvos[chave] ? 'Salvo' : 'Salvar'} style={{ flex: 1, paddingHorizontal: 8 }}
+                desativado={!!salvos[chave]} testID={`salvar-sugestao-${i}`}
                 onPress={async () => {
-                  await adicionarCombinacao({ pecas: ordem.map((p) => p.id), ocasiao: f.ocasiao, estilo: f.estilo, nota: notas[chave] });
-                  setSalvos((x) => new Set(x).add(i));
+                  const c = await adicionarCombinacao({ pecas: ordem.map((p) => p.id), ocasiao: f.ocasiao, estilo: f.estilo, nota: notas[chave] });
+                  setSalvos((x) => ({ ...x, [chave]: c.id }));
                 }} />
             </View>
           </Cartao>
         );
       })}
-      {salvos.size > 0 && <Aviso texto="Combinação salva na aba Looks." />}
+      {Object.keys(salvos).length > 0 && <Aviso texto="Combinação salva na aba Looks." />}
       {looks.length >= quantas && (
         <Botao tipo="texto" titulo="Mais ideias" onPress={() => setQuantas((q) => q + 4)} />
       )}

@@ -57,3 +57,24 @@ test('perfil e corpo 3D são gravados', async () => {
   await A.apagarCorpo();
   expect(await A.lerCorpo()).toBeNull();
 });
+
+test('gosto: reavaliar o mesmo look substitui; salvar herda a avaliação da sugestão', async () => {
+  await A.registrarGosto({ pecas: ['a', 'b'], nota: 1 });
+  await A.registrarGosto({ pecas: ['b', 'a'], nota: -1 });
+  expect((await A.listarRegistros()).map((r) => r.nota)).toEqual([-1]);
+  const c = await A.adicionarCombinacao({ pecas: ['a', 'b'], nota: -1 });
+  expect(await A.listarRegistros()).toHaveLength(1);
+  expect(await A.atualizarCombinacao(c.id, { nota: 1 })).toBe(true);
+  expect((await A.listarRegistros()).map((r) => r.nota)).toEqual([1]);
+  await A.apagarCombinacao(c.id);
+  expect(await A.atualizarCombinacao(c.id, { nota: 0 })).toBe(false);
+});
+
+test('apagar peça tira ela das combinações', async () => {
+  const p1 = await A.adicionarPeca({ uri: 'data:x', categoria: 'Parte de cima', w: 1, h: 1 });
+  const p2 = await A.adicionarPeca({ uri: 'data:y', categoria: 'Parte de baixo', w: 1, h: 1 });
+  await A.adicionarCombinacao({ pecas: [p1.id, p2.id] });
+  await A.adicionarCombinacao({ pecas: [p1.id] });
+  await A.apagarPeca(p1.id);
+  expect((await A.listarCombinacoes()).map((c) => c.pecas)).toEqual([[p2.id]]);
+});

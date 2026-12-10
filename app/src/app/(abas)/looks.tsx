@@ -44,7 +44,7 @@ export default function Looks() {
     if (!ps.length) return null;
     return (
       <View key={c.id} style={[{ width: lado, backgroundColor: cor.cartao, borderRadius: 20, padding: 8, gap: 6 }, sombra]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Abrir para ajustar"
+        <Pressable accessibilityRole="button" accessibilityLabel={`${c.foto ? 'Foto sua com o look' : 'Look'}: ${ps.map((p) => (p.nome || p.tipo || p.categoria).toLowerCase()).join(', ')}. Abrir para ajustar`}
           onPress={() => router.push({ pathname: '/look/montar', params: { pecas: ps.map((p) => p.id).join(','), ocasiao: c.ocasiao, id: c.id } })}>
           {c.foto
             ? <View>
@@ -86,18 +86,19 @@ export default function Looks() {
     </View>
   );
 
-  const lista = aba === 'combinacoes' ? combos.map(cartaoCombo).filter(Boolean) : looks.map(cartaoLook);
+  const visiveis = combos.filter((c) => c.pecas.some((i) => porId[i]));
+  const lista = aba === 'combinacoes' ? visiveis.map(cartaoCombo) : looks.map(cartaoLook);
   return (
     <ScrollView style={s.tela} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40, maxWidth: 900, width: '100%', alignSelf: 'center' }}>
       <Botao icone="brilho" titulo="Sugerir looks para mim" onPress={() => router.push('/look/sugerir')} testID="sugerir-looks" />
       <Botao tipo="secundario" icone="cabide" titulo="Montar uma combinação" onPress={() => router.push('/look/montar')} testID="montar-look" />
 
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-        <Chip titulo={`Combinações · ${combos.length}`} ativo={aba === 'combinacoes'} onPress={() => setAba('combinacoes')} />
+        <Chip titulo={`Combinações · ${visiveis.length}`} ativo={aba === 'combinacoes'} onPress={() => setAba('combinacoes')} />
         <Chip titulo={`Provados · ${looks.length}`} ativo={aba === 'provados'} onPress={() => setAba('provados')} />
       </View>
       <Secao>{aba === 'combinacoes' ? 'Combinações salvas' : 'Fotos do provador'}</Secao>
-      {aba === 'combinacoes' && combos.length > 0 && (
+      {aba === 'combinacoes' && visiveis.length > 0 && (
         <Text style={s.legenda}>Avalie e, quando usar o look, adicione uma foto sua com ele (ícone da câmera): as próximas sugestões aprendem com isso.</Text>
       )}
       <Aviso tipo="erro" texto={erro} />

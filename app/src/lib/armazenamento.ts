@@ -87,6 +87,13 @@ export async function apagarPeca(id: string): Promise<void> {
   const alvo = todas.find((p) => p.id === id);
   await gravar(CHAVES.pecas, todas.filter((p) => p.id !== id));
   if (alvo) await apagarImagem(alvo.uri);
+  // tira a peça das combinações salvas; a que ficar vazia é apagada
+  const combos = await listarCombinacoes();
+  if (combos.some((c) => c.pecas.includes(id))) {
+    const restantes = combos.map((c) => ({ ...c, pecas: c.pecas.filter((x) => x !== id) }));
+    for (const c of restantes) if (!c.pecas.length && c.foto) await apagarImagem(c.foto.uri);
+    await gravar(CHAVES.combinacoes, restantes.filter((c) => c.pecas.length));
+  }
 }
 
 // Fotos da usuária
@@ -142,14 +149,16 @@ export async function adicionarCombinacao(c: Omit<Combinacao, 'id' | 'criadaEm'>
   return nova;
 }
 /** Atualiza uma combinação e o que o app aprende com ela (nota e foto). */
-export async function atualizarCombinacao(id: string, m: Partial<Pick<Combinacao, 'pecas' | 'nota' | 'foto' | 'ocasiao' | 'estilo'>>): Promise<void> {
+/** Devolve false se a combinação não existe mais (foi apagada em outra tela). */
+export async function atualizarCombinacao(id: string, m: Partial<Pick<Combinacao, 'pecas' | 'nota' | 'foto' | 'ocasiao' | 'estilo'>>): Promise<boolean> {
   const todas = await listarCombinacoes();
   const alvo = todas.find((c) => c.id === id);
-  if (!alvo) return;
+  if (!alvo) return false;
   const nova = { ...alvo, ...m };
   await gravar(CHAVES.combinacoes, todas.map((c) => (c.id === id ? nova : c)));
   if (alvo.foto && alvo.foto.uri !== nova.foto?.uri) await apagarImagem(alvo.foto.uri);
   await registrarGosto({ pecas: nova.pecas, nota: nova.nota ?? 0, salvo: true, ocasiao: nova.ocasiao, combinacao: id, foto: !!nova.foto });
+  return true;
 }
 export async function apagarCombinacao(id: string): Promise<void> {
   const todas = await listarCombinacoes();
@@ -168,7 +177,10 @@ export const listarRegistros = () => ler<Registro>(CHAVES.gosto);
 export async function registrarGosto(r: Omit<Registro, 'id' | 'criadoEm'>): Promise<void> {
   const mesmoLook = (x: Registro) => x.pecas.length === r.pecas.length && x.pecas.every((i) => r.pecas.includes(i));
   // ao salvar um look já avaliado na sugestão, a avaliação passa a ser a da combinação (não conta duas vezes)
-  const regs = (await listarRegistros()).filter((x) => !(r.combinacao && (x.combinacao === r.combinacao || (!x.combinacao && mesmoLook(x)))));
+  // avaliar de novo o mesmo look (ou provar de novo) substitui o registro anterior
+  const regs = (await listarRegistros()).filter((x) => !(r.combinacao
+    ? x.combinacao === r.combinacao || (!x.combinacao && mesmoLook(x))
+    : !x.combinacao && !!x.salvo === !!r.salvo && mesmoLook(x)));
   const novo: Registro = { ...r, id: novoId('g'), criadoEm: Date.now() };
   await gravar(CHAVES.gosto, [...regs, novo].slice(-MAX_REGISTROS));
 }

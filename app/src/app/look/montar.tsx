@@ -50,15 +50,16 @@ export default function MontarLook() {
   function completar() {
     const [melhor] = sugerirLooks(todas!, filtros, 1, escolhidas);
     if (!melhor) { setAviso({ t: 'Não achei peças para completar este look. Adicione mais roupas ou troque a ocasião.', erro: true }); return; }
-    const novas = melhor.pecas.filter((p) => !ids.includes(p.id)).length;
+    const novas = melhor.pecas.filter((p) => !escolhidas.includes(p)).length;
     setIds(melhor.pecas.map((p) => p.id));
     setAviso({ t: novas ? `Completei com ${novas} ${novas === 1 ? 'peça' : 'peças'}.` : 'Seu look já está completo.' });
   }
 
   async function salvar() {
     // reabriu uma combinação salva: atualiza (mantém a avaliação e a foto dela)
-    if (salvaId) await atualizarCombinacao(salvaId, { pecas: ids, ocasiao: f.ocasiao, estilo: f.estilo });
-    else setSalvaId((await adicionarCombinacao({ pecas: ids, ocasiao: f.ocasiao, estilo: f.estilo })).id);
+    const pecas = escolhidas.map((p) => p.id);
+    const atualizou = salvaId && await atualizarCombinacao(salvaId, { pecas, ocasiao: f.ocasiao, estilo: f.estilo });
+    if (!atualizou) setSalvaId((await adicionarCombinacao({ pecas, ocasiao: f.ocasiao, estilo: f.estilo })).id);
     setAviso({ t: 'Combinação salva na aba Looks.' });
   }
 
@@ -87,12 +88,12 @@ export default function MontarLook() {
       <View style={{ gap: 8 }}>
         <Botao icone="brilho" titulo="Completar para mim" onPress={completar} testID="completar" />
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Botao tipo="secundario" icone="espelho" titulo="Provar" style={{ flex: 1 }} desativado={!ids.length}
+          <Botao tipo="secundario" icone="espelho" titulo="Provar" style={{ flex: 1 }} desativado={!escolhidas.length}
             onPress={() => router.navigate({ pathname: '/', params: { vestir: ordenarParaVestir(escolhidas).map((p) => p.id).join(',') } })} />
-          <Botao tipo="secundario" icone="check" titulo="Salvar" style={{ flex: 1 }} desativado={!ids.length} onPress={salvar} testID="salvar-combinacao" />
+          <Botao tipo="secundario" icone="check" titulo="Salvar" style={{ flex: 1 }} desativado={!escolhidas.length} onPress={salvar} testID="salvar-combinacao" />
         </View>
         <Aviso texto={aviso.t} tipo={aviso.erro ? 'erro' : 'ok'} />
-        {ids.length > 0 && <Botao tipo="texto" titulo="Limpar escolhas" onPress={() => setEscolhidas([])} />}
+        {escolhidas.length > 0 && <Botao tipo="texto" titulo="Limpar escolhas" onPress={() => setEscolhidas([])} />}
       </View>
 
       <FiltrosLook f={f} setF={setF} prev={prev} cidade={cidade} ocasiaoOpcional />
