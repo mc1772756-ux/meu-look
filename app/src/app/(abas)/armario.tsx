@@ -3,7 +3,7 @@ import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'r
 import { router, useFocusEffect } from 'expo-router';
 import { apagarPeca, listarPecas, type Peca } from '../../lib/armazenamento';
 import { CORES, GRUPOS, TIPOS, contarPorGrupo, type Grupo } from '../../lib/guardaRoupa';
-import { Botao, Chip, Icone, anelFoco, Secao, Vazio, confirmar, cor, fonte, s, sombra } from '../../components/ui';
+import { Botao, Chip, Icone, anelFoco, Secao, confirmar, cor, fonte, s, sombra } from '../../components/ui';
 
 export default function GuardaRoupa() {
   const [pecas, setPecas] = useState<Peca[]>([]);
@@ -17,17 +17,6 @@ export default function GuardaRoupa() {
   const adicionar = () => router.push(grupo ? { pathname: '/peca/nova', params: { grupo } } : '/peca/nova');
 
   useFocusEffect(useCallback(() => { listarPecas().then(setPecas); }, []));
-
-  if (!pecas.length) {
-    return (
-      <View style={s.tela}>
-        <Vazio icone="cabide" titulo="Seu guarda-roupa está vazio"
-          texto="Fotografe uma roupa esticada sobre a cama ou contra uma parede lisa. Eu tiro o fundo para você. Dá para guardar blusas, casacos, calças, vestidos, moda praia, calçados e acessórios.">
-          <Botao icone="mais" titulo="Adicionar peça" onPress={adicionar} testID="add-peca" />
-        </Vazio>
-      </View>
-    );
-  }
 
   const contagem = contarPorGrupo(pecas);
   const tiposComPeca = grupo ? TIPOS[grupo].filter((t) => pecas.some((p) => p.categoria === grupo && p.tipo === t)) : [];
@@ -69,8 +58,13 @@ export default function GuardaRoupa() {
     const tipos = TIPOS[g].filter((t) => dela.some((p) => p.tipo === t));
     return (
       <Pressable key={g} accessibilityRole="button" testID={`gaveta-${g}`}
-        accessibilityLabel={`Gaveta ${g}: ${dela.length ? `${dela.length} ${dela.length === 1 ? 'peça' : 'peças'}` : 'vazia'}. Abrir.`}
-        onPress={() => { setGrupo(g); setTipo(null); }}
+        accessibilityLabel={dela.length
+          ? `Gaveta ${g}: ${dela.length} ${dela.length === 1 ? 'peça' : 'peças'}. Abrir.`
+          : `Gaveta ${g}: vazia. Adicionar peça nesta gaveta.`}
+        // gaveta vazia: o toque já abre a câmera com a peça indo para ela
+        onPress={() => {
+          if (dela.length) { setGrupo(g); setTipo(null); } else router.push({ pathname: '/peca/nova', params: { grupo: g } });
+        }}
         style={(e) => {
           const { pressed, focused } = e as { pressed: boolean; focused?: boolean };
           return [{ width: ladoGaveta, backgroundColor: cor.cartao, borderRadius: 18, padding: 10, gap: 8,
@@ -83,9 +77,17 @@ export default function GuardaRoupa() {
             : <Icone nome="cabide" tamanho={34} cor={cor.suave} traco={1.5} />}
         </View>
         <Text numberOfLines={1} style={[s.corpo, { fontFamily: fonte.forte }]}>{g}</Text>
-        <Text numberOfLines={2} style={s.legenda}>
-          {dela.length ? `${dela.length} ${dela.length === 1 ? 'peça' : 'peças'}${tipos.length ? ` · ${tipos.join(', ')}` : ''}` : 'Vazia'}
-        </Text>
+        {dela.length > 0 && (
+          <Text numberOfLines={2} style={s.legenda}>
+            {`${dela.length} ${dela.length === 1 ? 'peça' : 'peças'}${tipos.length ? ` · ${tipos.join(', ')}` : ''}`}
+          </Text>
+        )}
+        {!dela.length && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 24 }}>
+            <Icone nome="mais" tamanho={18} cor={cor.amora} traco={2} />
+            <Text style={[s.legenda, { color: cor.amora, fontFamily: fonte.medio }]}>Vazia · adicionar</Text>
+          </View>
+        )}
       </Pressable>
     );
   };
@@ -117,6 +119,11 @@ export default function GuardaRoupa() {
         {!grupo && (
           <View style={{ paddingHorizontal: 16, marginTop: 18, gap: 12 }}>
             <Secao>Suas gavetas</Secao>
+            {!pecas.length && (
+              <Text style={s.legenda}>
+                Seu guarda-roupa está vazio. Toque numa gaveta para fotografar a primeira peça dela: estique a roupa sobre a cama ou contra uma parede lisa e eu tiro o fundo.
+              </Text>
+            )}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>{GRUPOS.map(gaveta)}</View>
           </View>
         )}
