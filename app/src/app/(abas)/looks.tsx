@@ -2,14 +2,14 @@ import { useCallback, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import {
-  apagarCombinacao, apagarLook, atualizarCombinacao, salvarImagem, listarCombinacoes, listarLooks, listarPecas, type Combinacao, type Look, type Peca,
+  apagarCombinacao, apagarLook, atualizarCombinacao, listarCombinacoes, listarLooks, listarPecas, type Combinacao, type Look, type Peca,
 } from '../../lib/armazenamento';
 import { compartilhar } from '../../lib/compartilhar';
 import { ordenarParaVestir } from '../../lib/sugestoes';
 import { MiniLook } from '../../components/MiniLook';
 import { BotoesGosto } from '../../components/BotoesGosto';
-import { abrirReduzida, paraJpeg } from '../../lib/imagem';
-import { Aviso, Botao, BotaoIcone, Chip, Secao, confirmar, cor, fonte, pegarImagem, s, sombra } from '../../components/ui';
+import { fotoDoLook } from '../../components/fotoLook';
+import { Aviso, Botao, BotaoIcone, Chip, Secao, confirmar, cor, fonte, s, sombra } from '../../components/ui';
 
 export default function Looks() {
   const [looks, setLooks] = useState<Look[]>([]);
@@ -29,12 +29,10 @@ export default function Looks() {
   /** Foto real dela vestindo a combinação: ensina mais que a prova virtual. */
   async function fotoVestindo(c: Combinacao) {
     setErro('');
-    const b64 = await pegarImagem('galeria');
-    if (!b64) return;
     try {
-      const { img, w, h } = abrirReduzida(b64, 1200);
-      const uri = await salvarImagem(paraJpeg(img), 'jpeg');
-      await atualizarCombinacao(c.id, { foto: { uri, w, h }, nota: c.nota ?? 1 });
+      const foto = await fotoDoLook();
+      if (!foto) return;
+      await atualizarCombinacao(c.id, { foto, nota: c.nota ?? 1 });
       carregar();
     } catch (e) { setErro((e as Error).message); }
   }

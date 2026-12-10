@@ -4,6 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { adicionarCombinacao, atualizarCombinacao, listarPecas, registrarGosto, type Peca } from '../../lib/armazenamento';
 import type { Gosto, Nota } from '../../lib/gosto';
 import { BotoesGosto } from '../../components/BotoesGosto';
+import { fotoDoLook } from '../../components/fotoLook';
 import { ordenarParaVestir, sugerirLooks, type Filtros } from '../../lib/sugestoes';
 import { gostoDaUsuaria, medidasDaUsuaria } from '../../lib/medidasUsuaria';
 import type { MedidasCorpo } from '../../lib/caimento';
@@ -21,11 +22,13 @@ export default function SugerirLooks() {
   // o gosto fica parado enquanto ela avalia, para os cards não trocarem de lugar; recarrega ao mudar filtros
   const [gosto, setGosto] = useState<Gosto | undefined>();
   const [notas, setNotas] = useState<Record<string, Nota>>({});
+  const [comFoto, setComFoto] = useState<Set<string>>(new Set());
+  const [erro, setErro] = useState('');
   const { prev, cidade } = usePrevisao();
 
   useFocusEffect(useCallback(() => { listarPecas().then(setTodas); medidasDaUsuaria().then(setCorpo); gostoDaUsuaria().then(setGosto); }, []));
   useEffect(() => { if (prev) setF((x) => (x.clima ? x : { ...x, clima: prev.clima, chuva: prev.chuva >= 60 })); }, [prev]);
-  useEffect(() => { setSalvos({}); setQuantas(4); setNotas({}); gostoDaUsuaria().then(setGosto); }, [f]);
+  useEffect(() => { setSalvos({}); setQuantas(4); setNotas({}); setComFoto(new Set()); gostoDaUsuaria().then(setGosto); }, [f]);
 
   if (!todas) return <View style={s.tela}><ActivityIndicator color={cor.amora} style={{ marginTop: 40 }} /></View>;
   const looks = sugerirLooks(todas, { ...f, corpo, gosto }, quantas);
@@ -88,9 +91,27 @@ export default function SugerirLooks() {
                   setSalvos((x) => ({ ...x, [chave]: c.id }));
                 }} />
             </View>
+            <Botao tipo="texto" icone="camera" titulo={comFoto.has(chave) ? 'Foto guardada: vou sugerir mais looks assim' : 'Usei este look: adicionar foto'}
+              desativado={comFoto.has(chave)} testID={`foto-sugestao-${i}`}
+              onPress={async () => {
+                setErro('');
+                try {
+                  // foto real vale mais que a prova virtual: salva o look com ela (gostei, se ainda não avaliou)
+                  const foto = await fotoDoLook();
+                  if (!foto) return;
+                  const nota = notas[chave] ?? 1;
+                  if (!(salvos[chave] && await atualizarCombinacao(salvos[chave], { foto, nota }))) {
+                    const c = await adicionarCombinacao({ pecas: ordem.map((p) => p.id), ocasiao: f.ocasiao, estilo: f.estilo, nota, foto });
+                    setSalvos((x) => ({ ...x, [chave]: c.id }));
+                  }
+                  setNotas((x) => ({ ...x, [chave]: nota }));
+                  setComFoto((x) => new Set(x).add(chave));
+                } catch (e) { setErro((e as Error).message); }
+              }} />
           </Cartao>
         );
       })}
+      <Aviso tipo="erro" texto={erro} />
       {Object.keys(salvos).length > 0 && <Aviso texto="Combinação salva na aba Looks." />}
       {looks.length >= quantas && (
         <Botao tipo="texto" titulo="Mais ideias" onPress={() => setQuantas((q) => q + 4)} />
