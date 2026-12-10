@@ -78,7 +78,7 @@ export default function SugerirLooks() {
             }} />
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
               <Botao tipo="secundario" icone="espelho" titulo="Provar" style={{ flex: 1, paddingHorizontal: 8 }}
-                onPress={() => router.push({ pathname: '/corpo/provar', params: { vestir: ordem.map((p) => p.id).join(',') } })} />
+                onPress={() => router.navigate({ pathname: '/', params: { vestir: ordem.map((p) => p.id).join(',') } })} />
               <Botao tipo="secundario" icone="pincel" titulo="Ajustar" style={{ flex: 1, paddingHorizontal: 8 }}
                 onPress={() => router.push({ pathname: '/look/montar', params: { pecas: ordem.map((p) => p.id).join(','), ocasiao: f.ocasiao } })} />
               <Botao tipo={!!salvos[chave] ? 'texto' : 'primario'} icone="check" titulo={!!salvos[chave] ? 'Salvo' : 'Salvar'} style={{ flex: 1, paddingHorizontal: 8 }}

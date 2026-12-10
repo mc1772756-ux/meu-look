@@ -14,7 +14,7 @@ const icone = (nome: NomeIcone) => ({ focused }: { focused: boolean }) => (
 /** Marca "meu look" no topo do Provador. */
 function Marca() {
   return (
-    <Text accessibilityRole="header" accessibilityLabel="meu look, provador" style={{ fontSize: 28, color: cor.texto }}>
+    <Text accessibilityRole="header" accessibilityLabel="meu look, provador 3D" style={{ fontSize: 28, color: cor.texto }}>
       <Text style={{ fontFamily: fonte.displayItalico }}>meu </Text>
       <Text style={{ fontFamily: fonte.display, color: cor.amora }}>look</Text>
     </Text>

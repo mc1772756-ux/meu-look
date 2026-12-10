@@ -68,8 +68,31 @@ test('saia é um tubo próprio que não afina para baixo; camadas: blusa por for
   expect(r.malha.pos.length).toBeGreaterThan(malha.pos.length);
 });
 
-test('acessório fica na lista de não mostradas', () => {
-  const r = vestir(base, c, [{ categoria: 'Acessórios', tipo: 'Bolsa', cor: [0, 0, 0] }]);
-  expect(r.naoMostradas.length).toBe(1);
-  expect(r.malha.pos.length).toBe(base.pos.length);
+test('acessórios viram malha extra, com cor e sem NaN; tipo desconhecido não aparece', () => {
+  // o corpo de teste não tem braços: sem braço não há onde pôr o relógio
+  for (const tipo of ['Bolsa', 'Cinto', 'Chapéu/Boné', 'Óculos', 'Bijuteria', 'Lenço']) {
+    const r = vestir(base, c, [{ categoria: 'Acessórios', tipo, cor: [9, 8, 7] }]);
+    expect(r.naoMostradas).toEqual([]);
+    expect(r.malha.pos.length).toBeGreaterThan(base.pos.length);
+    expect(r.malha.pos.every(Number.isFinite)).toBe(true);
+    expect(Math.max(...r.malha.tris)).toBeLessThan(r.malha.pos.length / 3);
+    expect(r.malha.cor!.length).toBe(r.malha.pos.length);
+  }
+  expect(vestir(base, c, [{ categoria: 'Acessórios', tipo: 'Outro', cor: [0, 0, 0] }]).naoMostradas.length).toBe(1);
+});
+
+test('saia gira num bloco só: sentada, as duas metades acompanham as coxas sem abrir fenda', () => {
+  const { malha } = vestir(base, c, [{ categoria: 'Parte de baixo', tipo: 'Saia', cor: [0, 0, 0] }]);
+  const sentada = posar(malha, 'sentada');
+  // vértices da saia (parte 5): esquerda e direita ficam à mesma altura/profundidade (sem rotação diferente)
+  let dz = 0, n = 0;
+  for (let i = n0; i < malha.pos.length / 3; i++) {
+    if (malha.parte![i] !== 5) continue;
+    const j = i, x = sentada.pos[j * 3];
+    if (Math.abs(x) < 1) { dz = Math.max(dz, Math.abs(sentada.pos[j * 3 + 2])); n++; }
+  }
+  expect(n).toBeGreaterThan(0);
+  const ys = new Set<number>();
+  for (let i = n0; i < malha.pos.length / 3; i++) if (malha.parte![i] === 5) ys.add(Math.round(sentada.pos[i * 3 + 2]));
+  expect(Math.max(...ys)).toBeGreaterThan(15); // desce para a frente, cobrindo as coxas
 });

@@ -826,6 +826,14 @@ export function posar(mal: Malha, pose: PoseAvatar): Malha {
         if (t > 0) p = mistura(p, giraX(p, joelho, -g.joelho[j] * rad), t);
         p = giraX(p, quadril, g.quadril[j] * rad);
       }
+    } else if (parte === 5 && E.pernas.length === 2) {
+      // saia/vestido: um bloco só, gira com a média das pernas (não abre ao sentar); ao andar, alarga para as pernas não furarem
+      const [q0, q1] = E.pernas, qm = (g.quadril[0] + g.quadril[1]) / 2;
+      const piv: Vet = [(q0.quadril[0] + q1.quadril[0]) / 2, (q0.quadril[1] + q1.quadril[1]) / 2, (q0.quadril[2] + q1.quadril[2]) / 2];
+      const t = Math.min(1, Math.max(0, (piv[1] + 2 - p[1]) / 4));
+      const abre = 1 + 1.6 * Math.sin(Math.min(Math.abs(g.quadril[0] - g.quadril[1]) * rad, Math.PI / 3)) * t;
+      p = [p[0], p[1], piv[2] + (p[2] - piv[2]) * abre];
+      if (t > 0) p = mistura(p, giraX(p, piv, qm * rad), t);
     } else if (parte === 3 || parte === 4) {
       const j = parte - 3, b = E.bracos[j];
       if (b) {

@@ -62,7 +62,7 @@ export default function Looks() {
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
           <BotaoIcone icone="camera" rotulo={c.foto ? 'Trocar a foto sua com este look' : 'Adicionar foto sua vestindo este look'} onPress={() => fotoVestindo(c)} />
           <BotaoIcone icone="espelho" rotulo="Provar no provador"
-            onPress={() => router.push({ pathname: '/corpo/provar', params: { vestir: ps.map((p) => p.id).join(',') } })} />
+            onPress={() => router.navigate({ pathname: '/', params: { vestir: ps.map((p) => p.id).join(',') } })} />
           <BotaoIcone icone="lixeira" rotulo="Apagar combinação" onPress={() => confirmar('Apagar esta combinação?', async () => {
             await apagarCombinacao(c.id); carregar();
           })} />

@@ -29,7 +29,6 @@ export default function Raiz() {
         <Stack.Screen name="look/sugerir" options={{ title: 'Sugestões de look' }} />
         <Stack.Screen name="corpo/fotos" options={{ title: 'Fotos para o corpo 3D' }} />
         <Stack.Screen name="corpo/index" options={{ title: 'Meu corpo 3D' }} />
-        <Stack.Screen name="corpo/provar" options={{ title: 'Provar no 3D' }} />
       </Stack>
     </GestureHandlerRootView>
   );

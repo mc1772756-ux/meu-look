@@ -75,6 +75,9 @@ export function moldeDe(p: Pick<PecaVestir, 'categoria' | 'tipo'>): Molde | null
   return (p.tipo && MOLDES[p.tipo]) || MOLDES[PADRAO_DO_GRUPO[p.categoria] ?? ''] || null;
 }
 
+/** A peça aparece no 3D: tem molde de roupa ou é um acessório com forma. */
+export const vestivel = (p: Pick<PecaVestir, 'categoria' | 'tipo'>) => !!moldeDe(p) || (p.categoria === 'Acessórios' && !!p.tipo && ACESSORIOS.has(p.tipo));
+
 /** Ordem de vestir: de dentro para fora (calçado e baixo, depois cima, depois casaco). */
 const CAMADA: Record<string, number> = {
   'Moda praia': 0, Calçados: 1, 'Parte de baixo': 2, 'Peça inteira': 3, 'Parte de cima': 4, Casacos: 5,
@@ -150,7 +153,7 @@ function tuboSaia(c: Corpo, de: number, ate: number, folga: number, roda: number
       const a = (k / lados) * Math.PI * 2;
       const x = e.cx + e.rx * Math.cos(a);
       pos.push(x, y, e.cz + e.rz * Math.sin(a));
-      parte.push(y > yV ? 0 : x < e.cx ? 1 : 2);
+      parte.push(y > yV ? 0 : 5); // 5 = saia: gira como um bloco só (ver posar)
     }
   });
   for (let j = 0; j + 1 < aneis.length; j++) for (let k = 0; k < lados; k++) {
@@ -159,6 +162,91 @@ function tuboSaia(c: Corpo, de: number, ate: number, folga: number, roda: number
     tris.push(a, b, cc, b, d, cc);
   }
   return { pos, tris, parte };
+}
+
+type Tri = { pos: number[]; tris: number[]; parte: number[] };
+const novo = (): Tri => ({ pos: [], tris: [], parte: [] });
+
+/** Tubo vertical (anéis de cima para baixo) com tampas; `girar` leva o eixo y local para z (lentes). */
+function tuboAcc(t: Tri, aneis: { y: number; cx: number; cz: number; rx: number; rz: number }[], parte: number, girar = false, lados = 20) {
+  const b0 = t.pos.length / 3, t0 = t.tris.length;
+  for (const a of aneis) for (let k = 0; k < lados; k++) {
+    const ang = (k / lados) * Math.PI * 2;
+    const x = a.cx + a.rx * Math.cos(ang), z = a.cz + a.rz * Math.sin(ang);
+    if (girar) t.pos.push(x, a.cz + a.rz * Math.sin(ang), a.y); else t.pos.push(x, a.y, z);
+    t.parte.push(parte);
+  }
+  const n = aneis.length;
+  for (let j = 0; j + 1 < n; j++) for (let k = 0; k < lados; k++) {
+    const a = b0 + j * lados + k, b = b0 + j * lados + ((k + 1) % lados), c = a + lados, d = b + lados;
+    t.tris.push(a, b, c, b, d, c);
+  }
+  for (const [j, topo] of [[0, true], [n - 1, false]] as const) {
+    const a = aneis[j], ci = t.pos.length / 3;
+    t.pos.push(...(girar ? [a.cx, a.cz, a.y] : [a.cx, a.y, a.cz])); t.parte.push(parte);
+    for (let k = 0; k < lados; k++) {
+      const u = b0 + j * lados + k, v = b0 + j * lados + ((k + 1) % lados);
+      t.tris.push(...(topo ? [ci, v, u] : [ci, u, v]));
+    }
+  }
+  if (girar) for (let i = t.tris.length - 1; i >= t0 + 2; i -= 3) { const x = t.tris[i]; t.tris[i] = t.tris[i - 1]; t.tris[i - 1] = x; } // eixo trocado: inverte a orientação
+}
+
+/** Caixa (bolsa) com normais para fora. */
+function caixa(t: Tri, cx: number, cy: number, cz: number, w: number, h: number, d: number, parte: number) {
+  const b0 = t.pos.length / 3;
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) { t.pos.push(cx + sx * w / 2, cy + sy * h / 2, cz + sz * d / 2); t.parte.push(parte); }
+  const f = (a: number, b: number, c: number, d2: number, nx: number, ny: number, nz: number) => {
+    const P = (i: number) => [t.pos[(b0 + i) * 3], t.pos[(b0 + i) * 3 + 1], t.pos[(b0 + i) * 3 + 2]];
+    const A = P(a), B = P(b), C = P(c);
+    const u = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], v = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+    const dot = (u[1] * v[2] - u[2] * v[1]) * nx + (u[2] * v[0] - u[0] * v[2]) * ny + (u[0] * v[1] - u[1] * v[0]) * nz;
+    if (dot > 0) t.tris.push(b0 + a, b0 + b, b0 + c, b0 + a, b0 + c, b0 + d2); else t.tris.push(b0 + a, b0 + c, b0 + b, b0 + a, b0 + d2, b0 + c);
+  };
+  // vértice i = (sx,sy,sz) com bits (4,2,1)
+  f(0, 1, 3, 2, -1, 0, 0); f(4, 5, 7, 6, 1, 0, 0); f(0, 1, 5, 4, 0, -1, 0); f(2, 3, 7, 6, 0, 1, 0); f(0, 2, 6, 4, 0, 0, -1); f(1, 3, 7, 5, 0, 0, 1);
+}
+
+export const ACESSORIOS = new Set(['Bolsa', 'Cinto', 'Chapéu/Boné', 'Óculos', 'Bijuteria', 'Lenço', 'Relógio']);
+
+/** Acessório como malha extra (cabeça, pescoço, cintura e quadril ficam parados; relógio vai com o braço). */
+function acessorio(p: PecaVestir, c: Corpo, base: Malha): Tri | null {
+  if (p.categoria !== 'Acessórios' || !p.tipo || !ACESSORIOS.has(p.tipo)) return null;
+  const A = c.alturaCm, t = novo();
+  const tronco = c.aneis.filter((a) => a.e.length === 1);
+  const em = (y: number) => tronco.reduce((m, a) => (Math.abs(a.y - y) < Math.abs(m.y - y) ? a : m), tronco[0]).e[0];
+  const topo = Math.max(...tronco.map((a) => a.y));
+  if (p.tipo === 'Chapéu/Boné') {
+    const y0 = topo - A * 0.038, h = em(y0); // aba na altura da testa
+    // copa: acompanha a cabeça (anéis reais dela) com 0,9 cm de folga e fecha no topo
+    const cup = [topo + 0.9, topo - 0.5, ...[1, 2, 3, 4].map((k) => topo - 0.5 - ((topo - 0.5 - y0) * k) / 4)].map((y, i) => {
+      const e = em(Math.min(y, topo - 0.4));
+      return { y, cx: e.cx, cz: e.cz, rx: i === 0 ? e.rx * 0.45 : e.rx + 0.9, rz: i === 0 ? e.rz * 0.45 : e.rz + 0.9 };
+    });
+    tuboAcc(t, cup, 0);
+    tuboAcc(t, [{ y: y0 + 0.2, cx: h.cx, cz: h.cz + 1.5, rx: h.rx * 1.9, rz: h.rz * 1.9 }, { y: y0 - 0.5, cx: h.cx, cz: h.cz + 1.5, rx: h.rx * 1.9, rz: h.rz * 1.9 }], 0);
+  } else if (p.tipo === 'Óculos') {
+    const yE = topo - A * 0.056, h = em(yE), z = h.cz + h.rz * 0.93 + 0.2;
+    for (const sx of [-1, 1]) tuboAcc(t, [0, 1].map((k) => ({ y: z + k * 0.5, cx: h.cx + sx * 3.1, cz: yE, rx: 2.3, rz: 1.9 })), 0, true);
+    tuboAcc(t, [0, 1].map((k) => ({ y: z + 0.1 + k * 0.3, cx: h.cx, cz: yE, rx: 0.9, rz: 0.25 })), 0, true);
+  } else if (p.tipo === 'Cinto') {
+    const y = A * 0.6, e = em(y);
+    tuboAcc(t, [y + 1.6, y - 1.6].map((yy) => ({ y: yy, cx: e.cx, cz: e.cz, rx: e.rx + 3, rz: e.rz + 3 })), 0); // por fora de qualquer roupa de cintura
+  } else if (p.tipo === 'Lenço' || p.tipo === 'Bijuteria') {
+    const pesc = tronco.filter((a) => a.y > A * 0.78 && a.y < A * 0.93).reduce((m, a) => (a.e[0].rx < m.e[0].rx ? a : m));
+    const y = pesc.y - (p.tipo === 'Lenço' ? 0.5 : 2.5), e = em(y), h = p.tipo === 'Lenço' ? 2.6 : 0.5;
+    tuboAcc(t, [y + h, y - h].map((yy) => ({ y: yy, cx: e.cx, cz: e.cz, rx: e.rx + (p.tipo === 'Lenço' ? 1.1 : 0.6), rz: e.rz + (p.tipo === 'Lenço' ? 1.1 : 0.6) })), 0);
+  } else if (p.tipo === 'Bolsa') {
+    const y = A * 0.5, e = em(y), x = e.cx - e.rx - 11;
+    caixa(t, x, y - 4, e.cz, 7, 15, 20, 0);
+    caixa(t, x + 3, y + 8, e.cz, 0.8, 22, 1.2, 0); // alça
+  } else if (p.tipo === 'Relógio') {
+    const b = base.esqueleto?.bracos[0];
+    if (!b) return null;
+    const wy = b.ombro[1] - Math.cos(b.ang) * b.comp * 0.9, wx = b.ombro[0] - Math.sin(b.ang) * b.comp * 0.9;
+    tuboAcc(t, [wy + 1.2, wy - 1.2].map((yy) => ({ y: yy, cx: wx, cz: b.ombro[2], rx: 2.6, rz: 2.6 })), 3);
+  }
+  return t.pos.length ? t : null;
 }
 
 export type Vestido = { malha: Malha; naoMostradas: PecaVestir[] };
@@ -185,6 +273,15 @@ export function vestir(base: Malha, corpo: Corpo, pecas: PecaVestir[]): Vestido 
 
   const ordem = [...pecas].sort((a, b) => (CAMADA[a.categoria] ?? 9) - (CAMADA[b.categoria] ?? 9));
   ordem.forEach((p, camada) => {
+    const acc = acessorio(p, corpo, base);
+    if (acc) {
+      const o = pos.length / 3;
+      pos.push(...acc.pos); parte.push(...acc.parte);
+      for (const t of acc.tris) tris.push(t + o);
+      const cc = p.textura ? (preparar(p.textura)?.media ?? p.cor) : p.cor;
+      for (let k = 0; k < acc.pos.length / 3; k++) cor.push(...cc.map(Math.round));
+      return;
+    }
     const m = moldeDe(p);
     if (!m) { naoMostradas.push(p); return; }
     const folga = m.folga + camada * 0.25; // cada peça por cima fica um pouco mais para fora
