@@ -9,6 +9,8 @@ import { identificarPeca, type Sugestao } from '../../lib/identificar';
 import { TAMANHO_MB, baixado, baixar, reconhecer, suportado, type Palpite } from '../../lib/reconhecer';
 import { aparar, removerFundo, suavizarBorda } from '../../lib/recorte';
 import { abrirReduzida, bitmapParaImagem, lerPixels, paraPng, pincel, type Bitmap } from '../../lib/imagem';
+import { CamposTamanho, lerMedidasPeca } from '../../components/CamposTamanho';
+import { tamanhoValido } from '../../lib/caimento';
 import { Aviso, Botao, BotaoIcone, Cartao, Chip, Icone, Secao, Vazio, cor, fonte, pegarImagem, s } from '../../components/ui';
 
 const LADO_MAX = 1024;
@@ -28,6 +30,8 @@ export default function NovaPeca() {
   const [tipo, setTipo] = useState<string | undefined>(undefined);
   const [cores, setCores] = useState<string[]>([]);
   const [nome, setNome] = useState('');
+  const [tamanho, setTamanho] = useState<string | undefined>();
+  const [medidasPeca, setMedidasPeca] = useState<Record<string, string>>({});
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState('');
   const quadro = useRef<number | null>(null);
@@ -149,7 +153,8 @@ export default function NovaPeca() {
       const r = aparar(atual.current, orig.w, orig.h);
       if (!r) { setErro('A peça ficou vazia. Diminua a tolerância ou use “Restaurar”.'); return; }
       const uri = await salvarImagem(paraPng(bitmapParaImagem(r)));
-      await adicionarPeca({ uri, categoria, tipo, cores: cores.length ? cores : undefined, nome: nome.trim() || undefined, w: r.w, h: r.h });
+      await adicionarPeca({ uri, categoria, tipo, cores: cores.length ? cores : undefined, nome: nome.trim() || undefined, w: r.w, h: r.h,
+        tamanho: tamanhoValido(categoria, tamanho), medidas: categoria === 'Calçados' || categoria === 'Acessórios' ? undefined : lerMedidasPeca(medidasPeca) });
       router.back();
     } catch (e) {
       setErro((e as Error).message);
@@ -274,6 +279,7 @@ export default function NovaPeca() {
             onPress={() => { mexeuNasCores.current = true; setCores((v) => (v.includes(c.nome) ? v.filter((x) => x !== c.nome) : [...v, c.nome])); }} />)}
         </View>
       </View>
+      <CamposTamanho grupo={categoria} tamanho={tamanho} setTamanho={setTamanho} medidas={medidasPeca} setMedidas={setMedidasPeca} />
       <TextInput placeholder="Nome (opcional), ex.: vestido floral" placeholderTextColor={cor.suave}
         value={nome} onChangeText={setNome} maxLength={40}
         accessibilityLabel="Nome da peça (opcional)" style={s.campo} />

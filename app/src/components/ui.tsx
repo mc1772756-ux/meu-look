@@ -148,9 +148,9 @@ export function BotaoIcone({ icone, rotulo, onPress, style, testID }: {
   );
 }
 
-export function Chip({ titulo, ativo, onPress, testID }: { titulo: string; ativo: boolean; onPress: () => void; testID?: string }) {
+export function Chip({ titulo, ativo, onPress, testID, rotulo }: { titulo: string; ativo: boolean; onPress: () => void; testID?: string; rotulo?: string }) {
   return (
-    <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ selected: ativo }} accessibilityLabel={titulo}
+    <Pressable testID={testID} accessibilityRole="button" accessibilityState={{ selected: ativo }} accessibilityLabel={rotulo ?? titulo}
       onPress={onPress} hitSlop={{ top: 4, bottom: 4 }}
       style={(e) => {
         const { pressed, focused } = e as Estado;
