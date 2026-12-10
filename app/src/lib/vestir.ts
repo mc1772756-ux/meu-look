@@ -115,8 +115,12 @@ const virilha = (c: Corpo) => Math.max(...c.aneis.filter((a) => a.e.length === 2
 /** Tubo da saia: do quadril até a barra, envolvendo as duas pernas, sem afinar para baixo e abrindo na roda. */
 function tuboSaia(c: Corpo, de: number, ate: number, folga: number, roda: number, lados = 32) {
   const yV = virilha(c);
-  const perto = (qt: 1 | 2, y: number) => c.aneis.filter((a) => a.e.length === qt)
-    .reduce<typeof c.aneis[number] | null>((m, a) => (!m || Math.abs(a.y - y) < Math.abs(m.y - y) ? a : m), null);
+  // anel mais próximo da altura, só se estiver perto (até ~2 anéis): longe demais daria degrau na saia
+  const perto = (qt: 1 | 2, y: number) => {
+    const m = c.aneis.filter((a) => a.e.length === qt)
+      .reduce<typeof c.aneis[number] | null>((m, a) => (!m || Math.abs(a.y - y) < Math.abs(m.y - y) ? a : m), null);
+    return m && Math.abs(m.y - y) <= c.alturaCm * 0.04 ? m : null;
+  };
   const aneis: { y: number; e: Elipse }[] = [];
   let ant: Elipse | null = null;
   for (let y = de; y >= ate; y -= 1.5) {

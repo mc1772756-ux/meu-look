@@ -609,6 +609,7 @@ function ajustarPeloPeso(c: Corpo, peso: number | undefined, idade: number | und
   if (!(atual > 0)) return 1;
   const f = Math.min(1.08, Math.max(0.92, Math.sqrt(volumeEsperadoLitros(peso, c.alturaCm, idade) / atual)));
   for (const a of c.aneis) for (const e of a.e) e.rz *= f;
+  for (const b of c.bracos ?? []) for (const a of b) for (const e of a.e) e.rz *= f; // o volume conta os braços
   return f;
 }
 

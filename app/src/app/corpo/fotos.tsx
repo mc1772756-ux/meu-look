@@ -109,7 +109,8 @@ export default function FotosCorpo() {
   const alturaOk = typeof alturaCm === 'number' && alturaCm >= LIMITES.altura[0] && alturaCm <= LIMITES.altura[1];
   // peso e idade são opcionais; só entram se forem válidos
   const pesoN = lerNumero(peso), idadeN = lerNumero(idade);
-  const errosOpc = validarPerfil({ peso: pesoN ?? undefined, idade: idadeN ?? undefined });
+  // texto inválido (null) vira NaN para aparecer como erro em vez de sumir calado
+  const errosOpc = validarPerfil({ peso: pesoN === null ? NaN : pesoN, idade: idadeN === null ? NaN : idadeN });
   const pesoOk = typeof pesoN === 'number' && !errosOpc.peso ? pesoN : undefined;
   const idadeOk = typeof idadeN === 'number' && !errosOpc.idade ? idadeN : undefined;
   const boas = (p: PoseFoto) => (fotos[p] ?? []).filter((f) => f.sil);
@@ -130,9 +131,10 @@ export default function FotosCorpo() {
       const uris: string[] = [];
       for (const p of ORDEM) for (const f of boas(p)) uris.push(await salvarImagem(f.b64, 'jpeg'));
       const perfil = await lerPerfil();
+
+      await salvarCorpo({ criadoEm: Date.now(), alturaCm, fotos: uris, qtdFotos: uris.length, diagonais, dados: corpo });
       const novo = { ...perfil, altura: alturaCm, ...(pesoOk ? { peso: pesoOk } : {}), ...(idadeOk ? { idade: idadeOk } : {}) };
       if (novo.altura !== perfil.altura || novo.peso !== perfil.peso || novo.idade !== perfil.idade) await salvarPerfil(novo);
-      await salvarCorpo({ criadoEm: Date.now(), alturaCm, fotos: uris, qtdFotos: uris.length, diagonais, dados: corpo });
       router.replace('/corpo');
     } catch (e) { setErro((e as Error).message); } finally { setOcupado(null); }
   }

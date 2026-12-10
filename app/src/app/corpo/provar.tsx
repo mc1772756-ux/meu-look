@@ -32,7 +32,8 @@ async function texturaDa(p: Peca): Promise<PecaVestir['textura']> {
 /** Prova no avatar 3D: escolha as peças do guarda-roupa e veja no seu corpo, em qualquer pose. */
 export default function ProvarNo3D() {
   const { width, height } = useWindowDimensions();
-  const params = useLocalSearchParams<{ vestir?: string }>();
+  const params = useLocalSearchParams<{ vestir?: string | string[] }>();
+  const pedido = Array.isArray(params.vestir) ? params.vestir.join(',') : params.vestir ?? '';
   const [salvo, setSalvo] = useState<CorpoSalvo | null | undefined>(undefined);
   const [pecas, setPecas] = useState<Peca[]>([]);
   const [sel, setSel] = useState<string[]>([]);
@@ -44,10 +45,10 @@ export default function ProvarNo3D() {
       const [c, ps] = await Promise.all([lerCorpo(), listarPecas()]);
       setSalvo(c); setPecas(ps);
       // Looks (e outras telas) abrem esta tela com ?vestir=id1,id2
-      const pedidas = (params.vestir ?? '').split(',').filter((id) => ps.some((p) => p.id === id));
+      const pedidas = pedido.split(',').filter((id) => ps.some((p) => p.id === id));
       if (pedidas.length) setSel(pedidas);
     })();
-  }, [params.vestir]));
+  }, [pedido]));
 
   // uma peça por papel: trocar a blusa tira a blusa anterior (casaco e calçado têm papel próprio)
   function alternar(p: Peca) {
