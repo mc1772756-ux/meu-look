@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { adicionarCombinacao, atualizarCombinacao, listarPecas, registrarGosto, type Peca } from '../../lib/armazenamento';
+import { lerPerfil, listarUsos, adicionarCombinacao, apagarImagem, atualizarCombinacao, listarPecas, registrarGosto, registrarUso, type Peca } from '../../lib/armazenamento';
+import { paletaDe, type Paleta } from '../../lib/paleta';
+import { diaISO, type Uso } from '../../lib/usos';
 import type { Gosto, Nota } from '../../lib/gosto';
 import { BotoesGosto } from '../../components/BotoesGosto';
+import { fotoDoLook } from '../../components/fotoLook';
 import { ordenarParaVestir, sugerirLooks, type Filtros } from '../../lib/sugestoes';
 import { gostoDaUsuaria, medidasDaUsuaria } from '../../lib/medidasUsuaria';
 import type { MedidasCorpo } from '../../lib/caimento';
@@ -21,14 +24,21 @@ export default function SugerirLooks() {
   // o gosto fica parado enquanto ela avalia, para os cards não trocarem de lugar; recarrega ao mudar filtros
   const [gosto, setGosto] = useState<Gosto | undefined>();
   const [notas, setNotas] = useState<Record<string, Nota>>({});
+  const [comFoto, setComFoto] = useState<Set<string>>(new Set());
+  const [paleta, setPaleta] = useState<Paleta | undefined>();
+  const [usos, setUsos] = useState<Uso[]>([]);
+  const [usadosHoje, setUsadosHoje] = useState<Set<string>>(new Set());
+  const [erro, setErro] = useState('');
+  const fotoAberta = useRef(false); // evita dois seletores (e duas combinações) com toque duplo
   const { prev, cidade } = usePrevisao();
 
-  useFocusEffect(useCallback(() => { listarPecas().then(setTodas); medidasDaUsuaria().then(setCorpo); gostoDaUsuaria().then(setGosto); }, []));
+  useFocusEffect(useCallback(() => { listarPecas().then(setTodas); medidasDaUsuaria().then(setCorpo); gostoDaUsuaria().then(setGosto);
+    lerPerfil().then((p) => setPaleta(p.pele ? paletaDe(p.pele) : undefined)); listarUsos().then(setUsos); }, []));
   useEffect(() => { if (prev) setF((x) => (x.clima ? x : { ...x, clima: prev.clima, chuva: prev.chuva >= 60 })); }, [prev]);
-  useEffect(() => { setSalvos({}); setQuantas(4); setNotas({}); gostoDaUsuaria().then(setGosto); }, [f]);
+  useEffect(() => { setSalvos({}); setQuantas(4); setNotas({}); setComFoto(new Set()); setUsadosHoje(new Set()); gostoDaUsuaria().then(setGosto); }, [f]);
 
   if (!todas) return <View style={s.tela}><ActivityIndicator color={cor.amora} style={{ marginTop: 40 }} /></View>;
-  const looks = sugerirLooks(todas, { ...f, corpo, gosto }, quantas);
+  const looks = sugerirLooks(todas, { ...f, corpo, gosto, paleta, usos }, quantas);
   const lado = Math.min(width, 640) - 32;
   const mini = Math.min(lado * 0.42, 190);
 
@@ -88,9 +98,44 @@ export default function SugerirLooks() {
                   setSalvos((x) => ({ ...x, [chave]: c.id }));
                 }} />
             </View>
+            <Botao tipo="texto" icone="check" titulo={usadosHoje.has(chave) ? 'Registrado no calendário de hoje' : 'Vou usar hoje: registrar no calendário'}
+              desativado={usadosHoje.has(chave)} testID={`usar-hoje-${i}`}
+              onPress={async () => {
+                if (usadosHoje.has(chave)) return;
+                setUsadosHoje((x) => new Set(x).add(chave)); // marca já, para o toque duplo não registrar duas vezes
+                try { await registrarUso({ dia: diaISO(), pecas: ordem.map((p) => p.id), combinacao: salvos[chave] }); }
+                catch (e) {
+                  setUsadosHoje((x) => { const n = new Set(x); n.delete(chave); return n; });
+                  setErro((e as Error).message);
+                }
+              }} />
+            <Botao tipo="texto" icone="camera" titulo={comFoto.has(chave) ? 'Foto guardada: vou sugerir mais looks assim' : 'Usei este look: adicionar foto'}
+              desativado={comFoto.has(chave)} testID={`foto-sugestao-${i}`}
+              onPress={async () => {
+                if (fotoAberta.current) return;
+                fotoAberta.current = true;
+                setErro('');
+                let foto: Awaited<ReturnType<typeof fotoDoLook>> = null;
+                try {
+                  // foto real vale mais que a prova virtual: salva o look com ela (gostei, se ainda não avaliou)
+                  foto = await fotoDoLook();
+                  if (!foto) return;
+                  const nota = notas[chave] ?? 1;
+                  if (!(salvos[chave] && await atualizarCombinacao(salvos[chave], { foto, nota }))) {
+                    const c = await adicionarCombinacao({ pecas: ordem.map((p) => p.id), ocasiao: f.ocasiao, estilo: f.estilo, nota, foto });
+                    setSalvos((x) => ({ ...x, [chave]: c.id }));
+                  }
+                  setNotas((x) => ({ ...x, [chave]: nota }));
+                  setComFoto((x) => new Set(x).add(chave));
+                } catch (e) {
+                  if (foto) await apagarImagem(foto.uri); // não deixa a foto órfã
+                  setErro((e as Error).message);
+                } finally { fotoAberta.current = false; }
+              }} />
           </Cartao>
         );
       })}
+      <Aviso tipo="erro" texto={erro} />
       {Object.keys(salvos).length > 0 && <Aviso texto="Combinação salva na aba Looks." />}
       {looks.length >= quantas && (
         <Botao tipo="texto" titulo="Mais ideias" onPress={() => setQuantas((q) => q + 4)} />

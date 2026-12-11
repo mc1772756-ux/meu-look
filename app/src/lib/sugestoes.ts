@@ -6,6 +6,8 @@ import type { Peca } from './armazenamento';
 import type { Grupo } from './guardaRoupa';
 import { avaliarCaimento, type MedidasCorpo } from './caimento';
 import { afinidade, type Gosto } from './gosto';
+import { notaDaCor, type Paleta } from './paleta';
+import { repeticao, type Uso } from './usos';
 
 export const OCASIOES = ['Dia a dia', 'Trabalho', 'Festa', 'Encontro', 'Praia', 'Esporte'] as const;
 export type Ocasiao = (typeof OCASIOES)[number];
@@ -20,6 +22,12 @@ export type Filtros = {
   corpo?: MedidasCorpo;
   /** O que o app aprendeu com as avaliações e fotos dela. */
   gosto?: Gosto;
+  /** Cores que favorecem o tom de pele dela. */
+  paleta?: Paleta;
+  /** O que ela vestiu nos últimos dias: evita repetir. */
+  usos?: Uso[];
+  /** Hoje (AAAA-MM-DD); só para testes. */
+  hoje?: string;
 };
 
 // ---------- o que cada tipo de peça combina ----------
@@ -228,6 +236,23 @@ export function avaliarLook(pecas: Peca[], f: Filtros = {}): Avaliacao {
   if (h.motivo) motivos.unshift(h.motivo);
   if (h.alerta) alertas.push(h.alerta);
   if (!tem('calcado')) pontos -= 1;
+
+  // paleta pessoal: só o que fica perto do rosto (parte de cima, peça inteira, casaco, saída)
+  if (f.paleta) {
+    const perto = pecas.filter((p) => ['cima', 'inteira', 'casaco', 'saida', 'banho'].includes(papel(p)));
+    const n = perto.map((p) => notaDaCor(p.cores?.[0], f.paleta!));
+    const bons = n.filter((x) => x > 0).length, ruins = perto.filter((_, i) => n[i] < 0);
+    pontos += bons * 1 - ruins.length * 1.5;
+    if (ruins.length) alertas.push(`${ruins.map((p) => `${p.cores![0].toLowerCase()} (${nomePeca(p)})`).join(', ')} pouco favorece${ruins.length > 1 ? 'm' : ''} o seu tom de pele.`);
+    else if (bons) motivos.push('Cor que favorece o seu tom de pele.');
+  }
+
+  // não repetir o que usou há pouco
+  if (f.usos?.length) {
+    const r = repeticao(pecas, f.usos, f.hoje);
+    pontos += r.pontos;
+    alertas.push(...r.alertas);
+  }
 
   // gosto aprendido
   const af = afinidade(f.gosto, pecas, f.ocasiao);
