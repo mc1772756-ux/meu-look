@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
-import { Canvas, Vertices } from '@shopify/react-native-skia';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import { POSES_AVATAR, gerarMalha, posar, projetar, type Corpo, type PoseAvatar } from '../lib/corpo';
+import { POSES_AVATAR, gerarMalha, posar, type Corpo, type PoseAvatar } from '../lib/corpo';
 import { gerarMalhaHumana } from '../lib/humano';
 import { vestir, type PecaVestir } from '../lib/vestir';
+import { Cena3D } from './Cena3D';
 import { Chip, cor, s, sombra } from './ui';
 
 const NOME_POSE: Record<PoseAvatar, string> = { fotos: 'Como nas fotos', 'em pé': 'Em pé', 'em T': 'Em T', sentada: 'Sentada', andando: 'Andando' };
@@ -53,18 +53,11 @@ export function Corpo3D({ corpo, largura, altura, pecas, pele }: { corpo: Corpo;
     }
     return Math.min((altura * 0.9) / Math.max(alto, corpo.alturaCm * 0.6), (largura * 0.92) / (2 * raio));
   }, [malha, altura, largura, corpo.alturaCm]);
-  const { pontos, cores } = useMemo(
-    () => projetar(malha, giro, incl, escala, largura / 2, altura * 0.95),
-    [malha, giro, incl, escala, largura, altura],
-  );
-
   return (
     <View style={{ alignItems: 'center', gap: 8 }}>
       <GestureDetector gesture={pan}>
         <View testID="corpo3d" style={{ width: largura, height: altura, borderRadius: 20, backgroundColor: cor.cartao, overflow: 'hidden', ...sombra }}>
-          <Canvas style={{ width: largura, height: altura }}>
-            {pontos.length > 0 && <Vertices vertices={pontos} colors={cores} mode="triangles" />}
-          </Canvas>
+          <Cena3D malha={malha} giro={giro} incl={incl} escala={escala} largura={largura} altura={altura} />
         </View>
       </GestureDetector>
       {temPoses && (

@@ -213,10 +213,14 @@ export const ACESSORIOS = new Set(['Bolsa', 'Cinto', 'Chapéu/Boné', 'Óculos',
 /** Acessório como malha extra (cabeça, pescoço, cintura e quadril ficam parados; relógio vai com o braço). */
 function acessorio(p: PecaVestir, c: Corpo, base: Malha): Tri | null {
   if (p.categoria !== 'Acessórios' || !p.tipo || !ACESSORIOS.has(p.tipo)) return null;
-  const A = c.alturaCm, t = novo();
+  const A = c.alturaCm, t = novo(), nvBase = base.pos.length / 3;
   const tronco = c.aneis.filter((a) => a.e.length === 1);
   const em = (y: number) => tronco.reduce((m, a) => (Math.abs(a.y - y) < Math.abs(m.y - y) ? a : m), tronco[0]).e[0];
-  const topo = Math.max(...tronco.map((a) => a.y));
+  // malha humana: o topo e os olhos vêm da própria malha (a silhueta das fotos pode incluir cabelo ou coque)
+  let topoMalha = 0;
+  if (base.mat) for (let i = 0; i < nvBase; i++) if (base.parte?.[i] === 0 && base.mat[i] === 0) topoMalha = Math.max(topoMalha, base.pos[i * 3 + 1]);
+  const topo = topoMalha > 0 ? topoMalha : Math.max(...tronco.map((a) => a.y));
+  const yOlhos = topoMalha > 0 ? A * 0.073 : A * 0.056;
   if (p.tipo === 'Chapéu/Boné') {
     const y0 = topo - A * 0.038, h = em(y0); // aba na altura da testa
     // copa: acompanha a cabeça (anéis reais dela) com 0,9 cm de folga e fecha no topo
@@ -227,7 +231,7 @@ function acessorio(p: PecaVestir, c: Corpo, base: Malha): Tri | null {
     tuboAcc(t, cup, 0);
     tuboAcc(t, [{ y: y0 + 0.2, cx: h.cx, cz: h.cz + 1.5, rx: h.rx * 1.9, rz: h.rz * 1.9 }, { y: y0 - 0.5, cx: h.cx, cz: h.cz + 1.5, rx: h.rx * 1.9, rz: h.rz * 1.9 }], 0);
   } else if (p.tipo === 'Óculos') {
-    const yE = topo - A * 0.056, h = em(yE), z = h.cz + h.rz * 0.93 + 0.2;
+    const yE = topo - yOlhos, h = em(yE), z = h.cz + h.rz * 0.93 + 0.2;
     for (const sx of [-1, 1]) tuboAcc(t, [0, 1].map((k) => ({ y: z + k * 0.5, cx: h.cx + sx * 3.1, cz: yE, rx: 2.3, rz: 1.9 })), 0, true);
     tuboAcc(t, [0, 1].map((k) => ({ y: z + 0.1 + k * 0.3, cx: h.cx, cz: yE, rx: 0.9, rz: 0.25 })), 0, true);
   } else if (p.tipo === 'Cinto') {
@@ -268,7 +272,8 @@ export function vestir(base: Malha, corpo: Corpo, pecas: PecaVestir[]): Vestido 
   const cor: number[] = [];
   for (let i = 0; i < nv; i++) cor.push(...(base.cor && base.cor.length >= nv * 3 ? [base.cor[i * 3], base.cor[i * 3 + 1], base.cor[i * 3 + 2]] : PELE));
   const peso: number[] = Array.from(base.peso ?? new Float32Array(nv).fill(1));
-  const sai: Saida = { pos, tris, parte, cor, peso };
+  const mat: number[] = Array.from(base.mat ?? new Uint8Array(nv));
+  const sai: Saida = { pos, tris, parte, cor, peso, mat };
   const naoMostradas: PecaVestir[] = [];
   // a gola não passa da base do pescoço desta pessoa (nem todo mundo tem o ombro na mesma altura)
   const pesc = corpo.aneis.filter((a) => a.e.length === 1 && a.y >= A * 0.7 && a.y <= A * 0.93);
@@ -281,7 +286,7 @@ export function vestir(base: Malha, corpo: Corpo, pecas: PecaVestir[]): Vestido 
     const acc = acessorio(p, corpo, base);
     if (acc) {
       const o = pos.length / 3;
-      pos.push(...acc.pos); parte.push(...acc.parte); peso.push(...acc.parte.map(() => 1));
+      pos.push(...acc.pos); parte.push(...acc.parte); peso.push(...acc.parte.map(() => 1)); mat.push(...acc.parte.map(() => 2));
       for (const t of acc.tris) tris.push(t + o);
       const cc = p.textura ? (preparar(p.textura)?.media ?? p.cor) : p.cor;
       for (let k = 0; k < acc.pos.length / 3; k++) cor.push(...cc.map(Math.round));
@@ -316,14 +321,14 @@ export function vestir(base: Malha, corpo: Corpo, pecas: PecaVestir[]): Vestido 
         pos.push(saia.pos[k], saia.pos[k + 1], saia.pos[k + 2]);
         cor.push(...corEm(saia.pos[k], saia.pos[k + 1]).map(Math.round));
       }
-      parte.push(...saia.parte); peso.push(...saia.parte.map(() => 1));
+      parte.push(...saia.parte); peso.push(...saia.parte.map(() => 1)); mat.push(...saia.parte.map(() => 2));
       for (const t of saia.tris) tris.push(t + o);
     }
   });
   return {
     malha: {
       pos: new Float32Array(pos), tris: new Uint32Array(tris), parte: new Uint8Array(parte),
-      esqueleto: base.esqueleto, cor: new Uint8Array(cor), peso: new Float32Array(peso),
+      esqueleto: base.esqueleto, cor: new Uint8Array(cor), peso: new Float32Array(peso), mat: new Uint8Array(mat),
     },
     naoMostradas,
   };

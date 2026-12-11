@@ -646,6 +646,8 @@ export type Malha = {
   cor?: Uint8Array;
   /** peso (0..1) da rotação de ombro/quadril em cada vértice (malha humana: junta macia) */
   peso?: Float32Array;
+  /** material de cada vértice (cena 3D): 0 pele, 1 cabelo, 2 tecido */
+  mat?: Uint8Array;
 };
 type Junta = [number, number, number];
 /** Juntas na pose das fotos (cm). Braço: ombro, ângulo com a vertical (rad) e comprimento. */

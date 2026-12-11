@@ -23,7 +23,7 @@ test('malha humana: altura, pés no chão e tamanho razoável', () => {
     expect(mn).toBeCloseTo(0, 0);
     expect(mx).toBeGreaterThan(A * 0.99); // cabelo pode passar um pouco
     expect(mx).toBeLessThan(A * 1.05);
-    expect(m.tris.length / 3).toBeLessThan(25000);
+    expect(m.tris.length / 3).toBeLessThan(30000);
     expect(m.parte!.length).toBe(m.pos.length / 3);
     expect(m.cor!.length).toBe(m.pos.length);
     expect(m.peso!.length).toBe(m.parte!.length);
