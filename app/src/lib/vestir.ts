@@ -116,8 +116,29 @@ const PELE: [number, number, number] = [232, 186, 164];
 /** Altura da virilha: topo das pernas. */
 const virilha = (c: Corpo) => Math.max(...c.aneis.filter((a) => a.e.length === 2).map((a) => a.y), 0);
 
+
+/** Elipse que envolve a pele da malha (tronco e pernas) numa faixa de altura; null se não houver vértices. */
+function envolvente(base: Malha, y: number): Elipse | null {
+  const P: number[] = [];
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  const n = base.pos.length / 3;
+  for (let i = 0; i < n; i++) {
+    const pt = base.parte?.[i] ?? 0;
+    if ((base.mat?.[i] ?? 0) === 1 || pt > 2 || Math.abs(base.pos[i * 3 + 1] - y) > 0.9) continue;
+    const x = base.pos[i * 3], z = base.pos[i * 3 + 2];
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+    P.push(x, z);
+  }
+  if (!(x1 > x0)) return null;
+  const e = { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, rx: Math.max(0.5, (x1 - x0) / 2), rz: Math.max(0.5, (z1 - z0) / 2) };
+  // a seção do quadril é mais "quadrada" que uma elipse: aumenta até conter todos os pontos
+  let s = 1;
+  for (let k = 0; k < P.length; k += 2) s = Math.max(s, Math.hypot((P[k] - e.cx) / e.rx, (P[k + 1] - e.cz) / e.rz));
+  return { ...e, rx: e.rx * s, rz: e.rz * s };
+}
+
 /** Tubo da saia: do quadril até a barra, envolvendo as duas pernas, sem afinar para baixo e abrindo na roda. */
-function tuboSaia(c: Corpo, de: number, ate: number, folga: number, roda: number, lados = 32) {
+function tuboSaia(c: Corpo, de: number, ate: number, folga: number, roda: number, base?: Malha, lados = 32) {
   const yV = virilha(c);
   // anel mais próximo da altura, só se estiver perto (até ~2 anéis): longe demais daria degrau na saia
   const perto = (qt: 1 | 2, y: number) => {
@@ -130,7 +151,9 @@ function tuboSaia(c: Corpo, de: number, ate: number, folga: number, roda: number
   for (let y = de; y >= ate; y -= 1.5) {
     let e: Elipse | null = null;
     const t = y > yV ? perto(1, y) : null;
-    if (t) e = { ...t.e[0] };
+    const m = base?.mat ? envolvente(base, y) : null; // malha humana: o tecido envolve a própria malha (a silhueta das fotos pode ser menor)
+    if (m) e = m;
+    else if (t) e = { ...t.e[0] };
     else {
       const p = perto(2, y);
       if (p) {
@@ -300,6 +323,8 @@ export function vestir(base: Malha, corpo: Corpo, pecas: PecaVestir[]): Vestido 
   const basePescoco = Math.min(...pesc.filter((a) => a.e[0].rx <= minRx * 1.05).map((a) => a.y));
   const emY = (y: Y) => (y === 'V' ? yV - 1 : y >= 0.79 && Number.isFinite(basePescoco) ? Math.min(y * A, basePescoco - A * 0.02) : y * A);
 
+  // com saia por baixo, a blusa termina na cintura (por cima da borda da saia), senão a barra atravessa o tecido da saia
+  const temSaia = pecas.some((q) => !!moldeDe(q)?.saia);
   const ordem = [...pecas].sort((a, b) => (CAMADA[a.categoria] ?? 9) - (CAMADA[b.categoria] ?? 9));
   ordem.forEach((p, camada) => {
     const acc = acessorio(p, corpo, base);
@@ -318,7 +343,7 @@ export function vestir(base: Malha, corpo: Corpo, pecas: PecaVestir[]): Vestido 
     const campo = (i: number): number => {
       const x = base.pos[i * 3], y = base.pos[i * 3 + 1], z = base.pos[i * 3 + 2];
       const pt = base.parte?.[i] ?? 0;
-      if (pt === 0) return m.tronco ? Math.max(...m.tronco.map(([de, ate]) => (ate === 'V' && m.perna != null ? emY(de) - y : Math.min(emY(de) - y, y - emY(ate))))) : -1;
+      if (pt === 0) return m.tronco ? Math.max(...m.tronco.map(([de, ate]) => (ate === 'V' && m.perna != null ? emY(de) - y : Math.min(emY(de) - y, y - (temSaia && !m.saia && typeof ate === 'number' && ate < CINTURA ? CINTURA * A : emY(ate)))))) : -1;
       if (pt === 1 || pt === 2) return Math.max(m.perna != null ? y - emY(m.perna) : -1, m.pes != null ? m.pes * A - y : -1);
       const b = base.esqueleto?.bracos[pt - 3];
       return b && m.manga ? m.manga * b.comp - Math.hypot(x - b.ombro[0], y - b.ombro[1], z - b.ombro[2]) : -1;
@@ -327,7 +352,7 @@ export function vestir(base: Malha, corpo: Corpo, pecas: PecaVestir[]): Vestido 
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     const usar = (x: number, y: number) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); };
     for (let i = 0; i < nv; i++) if (campo(i) >= 0) usar(base.pos[i * 3], base.pos[i * 3 + 1]);
-    const saia = m.saia ? tuboSaia(corpo, (CINTURA + 0.015) * A, m.saia.barra * A, folga, m.saia.roda) : null; // começa um pouco acima: sem fresta na cintura
+    const saia = m.saia ? tuboSaia(corpo, (CINTURA + 0.015) * A, m.saia.barra * A, folga, m.saia.roda, base) : null; // começa um pouco acima: sem fresta na cintura
     if (saia) for (let k = 0; k < saia.pos.length; k += 3) usar(saia.pos[k], saia.pos[k + 1]);
     const corEm = (x: number, y: number): number[] => (p.textura && caixa
       ? amostrar(p.textura, caixa, (x - x0) / Math.max(1, x1 - x0), (y1 - y) / Math.max(1, y1 - y0))
@@ -335,6 +360,8 @@ export function vestir(base: Malha, corpo: Corpo, pecas: PecaVestir[]): Vestido 
 
     cascar({ pos: base.pos, tris: trisPele, parte: base.parte, peso: base.peso }, N, campo, () => folga, (x, y) => corEm(x, y), sai);
     if (base.mat) for (let i = 0; i < nv; i++) if (campo(i) >= 0) coberto[i] = 1;
+    // saia/vestido: a roupa íntima (cascas) dentro do tubo também some, senão aparece pelas emendas
+    if (base.mat && m.saia) for (let i = 0; i < nv; i++) if (base.mat[i] === 2 && base.pos[i * 3 + 1] <= (CINTURA + 0.05) * A && base.pos[i * 3 + 1] >= m.saia.barra * A) coberto[i] = 1;
     if (saia) {
       const o = pos.length / 3;
       for (let k = 0; k < saia.pos.length; k += 3) {
