@@ -216,12 +216,28 @@ export function gerarMalhaHumana(c: Corpo, op: OpcoesHumano = {}): Malha {
   let zn = 0, nn = 0;
   for (let i = 0; i < HUMANO_META.nCorpo; i++) if (m.parte[i] === 0 && out[i * 3 + 1] > yNeck && out[i * 3 + 1] < yNeck + 3) { zn += out[i * 3 + 2]; nn++; }
   const zNuca = zn / Math.max(1, nn) - 0.3;
+  // testa: o MakeHuman neutro vem com a sobrancelha franzida; alisa só essa faixa (Laplaciano leve)
+  {
+    const yb0 = eyeY + 0.03 * D, yb1 = eyeY + 0.3 * D;
+    const alvo = new Uint8Array(nv);
+    for (let i = 0; i < HUMANO_META.nCorpo; i++) if (m.parte[i] === 0 && out[i * 3 + 1] > yb0 && out[i * 3 + 1] < yb1 && out[i * 3 + 2] > zc + profF * 0.2 && Math.abs(out[i * 3]) < 6.5) alvo[i] = 1;
+    const viz: number[][] = Array.from({ length: nv }, () => []);
+    for (let t = 0; t < m.tris.length; t += 3) for (let k = 0; k < 3; k++) { const a = m.tris[t + k], b = m.tris[t + (k + 1) % 3]; if (alvo[a]) viz[a].push(b); if (alvo[b]) viz[b].push(a); }
+    for (let it = 0; it < 4; it++) {
+      const nova = Float32Array.from(out);
+      for (let i = 0; i < nv; i++) if (alvo[i] && viz[i].length) {
+        const f = Math.min(1, Math.max(0, 1 - Math.abs(out[i * 3 + 1] - (yb0 + yb1) / 2) / ((yb1 - yb0) / 2))) * 0.6; // mais forte no meio da faixa
+        for (let c = 0; c < 3; c++) { let s = 0; for (const j of viz[i]) s += out[j * 3 + c]; nova[i * 3 + c] = out[i * 3 + c] + (s / viz[i].length - out[i * 3 + c]) * f; }
+      }
+      out.set(nova);
+    }
+  }
   const LABIO = [178, 84, 94], SOBR = cabelo.map((v) => v * 0.85 + 8);
   for (let i = 0; i < HUMANO_META.nCorpo; i++) {
     const x = Math.abs(out[i * 3]), y = out[i * 3 + 1], z = out[i * 3 + 2];
     if (m.parte[i] !== 0 || z < zc + profF * 0.45 || y < yNeck) continue;
-    if (x < 3.2 && Math.abs(y - yBoca) < D * 0.085) mistura(i, [...LABIO.map((v, k) => v * 0.6 + pele[k] * 0.4)], 0.85 - (Math.abs(y - yBoca) / (D * 0.085)) * 0.4);
-    else if (x > 0.8 && x < 4.4 && Math.abs(y - (eyeY + 0.13 * D)) < D * 0.035) mistura(i, SOBR, 0.35);
+    if (x < 2.7 && Math.abs(y - yBoca) < D * 0.065) mistura(i, [...LABIO.map((v, k) => v * 0.6 + pele[k] * 0.4)], 0.7 - (Math.abs(y - yBoca) / (D * 0.065)) * 0.4 - (x / 2.7) * 0.25);
+    else if (x > 0.8 && x < 4.4 && Math.abs(y - (eyeY + 0.13 * D)) < D * 0.035) mistura(i, SOBR, 0.22);
     else if (x > 2.2 && x < 5 && Math.abs(y - (eyeY - 0.35 * D)) < D * 0.2) mistura(i, [226, 140, 130], 0.12); // bochecha
   }
 

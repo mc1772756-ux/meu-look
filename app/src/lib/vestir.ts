@@ -215,7 +215,17 @@ function acessorio(p: PecaVestir, c: Corpo, base: Malha): Tri | null {
   if (p.categoria !== 'Acessórios' || !p.tipo || !ACESSORIOS.has(p.tipo)) return null;
   const A = c.alturaCm, t = novo(), nvBase = base.pos.length / 3;
   const tronco = c.aneis.filter((a) => a.e.length === 1);
-  const em = (y: number) => tronco.reduce((m, a) => (Math.abs(a.y - y) < Math.abs(m.y - y) ? a : m), tronco[0]).e[0];
+  const emAneis = (y: number) => tronco.reduce((m, a) => (Math.abs(a.y - y) < Math.abs(m.y - y) ? a : m), tronco[0]).e[0];
+  // malha humana: na cabeça, a elipse sai da própria malha (cabelo incluso); no resto, dos anéis
+  const emMalha = (y: number): Elipse | null => {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < nvBase; i++) {
+      if (base.parte?.[i] !== 0 || (base.mat?.[i] ?? 0) > 1 || Math.abs(base.pos[i * 3 + 1] - y) > 0.8) continue;
+      x0 = Math.min(x0, base.pos[i * 3]); x1 = Math.max(x1, base.pos[i * 3]); z0 = Math.min(z0, base.pos[i * 3 + 2]); z1 = Math.max(z1, base.pos[i * 3 + 2]);
+    }
+    return x1 > x0 ? { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, rx: (x1 - x0) / 2, rz: (z1 - z0) / 2 } : null;
+  };
+  const em = (y: number): Elipse => (base.mat && y > A * 0.86 ? emMalha(y) : null) ?? emAneis(y);
   // malha humana: o topo e os olhos vêm da própria malha (a silhueta das fotos pode incluir cabelo ou coque)
   let topoMalha = 0;
   if (base.mat) for (let i = 0; i < nvBase; i++) if (base.parte?.[i] === 0 && base.mat[i] === 0) topoMalha = Math.max(topoMalha, base.pos[i * 3 + 1]);
