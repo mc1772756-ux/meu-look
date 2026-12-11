@@ -978,12 +978,17 @@ export function projetar(
     const x = N0[i * 3], y = N0[i * 3 + 1], z = N0[i * 3 + 2];
     const x1 = x * cg + z * sg, z1 = -x * sg + z * cg;
     const y2 = y * ci - z1 * si, z2 = y * si + z1 * ci;
-    const d = Math.max(0, (x1 * luz[0] + y2 * luz[1] + z2 * luz[2]) / nl);
-    const borda = Math.pow(1 - Math.max(0, z2), 3) * 0.12; // luz de contorno discreta
-    const k = Math.min(1.08, 0.42 + 0.58 * d + borda);
+    // difusa "embrulhada" (terminador suave), sombra avermelhada (pele) e brilho discreto
+    const dd = (x1 * luz[0] + y2 * luz[1] + z2 * luz[2]) / nl;
+    const w = Math.min(1, Math.max(0, (dd + 0.45) / 1.45)), sombra = 1 - w;
+    const borda = Math.pow(1 - Math.max(0, z2), 3) * 0.1;
+    const k = 0.5 + 0.55 * w + borda;
+    const hz = luz[2] / nl + 1, hl = Math.hypot(luz[0] / nl, luz[1] / nl, hz);
+    const brilho = Math.pow(Math.max(0, (x1 * luz[0] / nl + y2 * luz[1] / nl + z2 * hz) / hl), 28) * 14;
     const c = mal.cor;
     const r = c ? c[i * 3] : corBase[0], gg = c ? c[i * 3 + 1] : corBase[1], b = c ? c[i * 3 + 2] : corBase[2];
-    return (cores1[i] = `rgb(${Math.min(255, Math.round(r * k))},${Math.min(255, Math.round(gg * k))},${Math.min(255, Math.round(b * k))})`);
+    const f = (v: number, t: number) => Math.min(255, Math.round(v * k * t + brilho));
+    return (cores1[i] = `rgb(${f(r, 1 + 0.12 * sombra)},${f(gg, 1 - 0.04 * sombra)},${f(b, 1 - 0.1 * sombra)})`);
   };
   const vis: { a: number; b: number; c: number; z: number }[] = [];
   for (let t = 0; t < mal.tris.length; t += 3) {
