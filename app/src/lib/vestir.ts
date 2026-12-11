@@ -278,6 +278,15 @@ export function vestir(base: Malha, corpo: Corpo, pecas: PecaVestir[]): Vestido 
   const N = normaisDosVertices(base);
   const pos: number[] = Array.from(base.pos);
   const tris: number[] = Array.from(base.tris);
+  const nTrisBase = tris.length;
+  const coberto = new Uint8Array(nv); // vértices do corpo (pele ou roupa íntima) escondidos por alguma peça
+  // a capa de cada peça sai só da pele: cabelo e roupa íntima (cascas da malha humana) não entram
+  const trisPele = (() => {
+    if (!base.mat) return base.tris;
+    const o: number[] = [];
+    for (let t = 0; t < base.tris.length; t += 3) if (!base.mat[base.tris[t]] && !base.mat[base.tris[t + 1]] && !base.mat[base.tris[t + 2]]) o.push(base.tris[t], base.tris[t + 1], base.tris[t + 2]);
+    return Uint32Array.from(o);
+  })();
   const parte: number[] = Array.from(base.parte ?? new Uint8Array(nv));
   const cor: number[] = [];
   for (let i = 0; i < nv; i++) cor.push(...(base.cor && base.cor.length >= nv * 3 ? [base.cor[i * 3], base.cor[i * 3 + 1], base.cor[i * 3 + 2]] : PELE));
@@ -324,7 +333,8 @@ export function vestir(base: Malha, corpo: Corpo, pecas: PecaVestir[]): Vestido 
       ? amostrar(p.textura, caixa, (x - x0) / Math.max(1, x1 - x0), (y1 - y) / Math.max(1, y1 - y0))
       : p.cor);
 
-    cascar({ pos: base.pos, tris: base.tris, parte: base.parte, peso: base.peso }, N, campo, () => folga, (x, y) => corEm(x, y), sai);
+    cascar({ pos: base.pos, tris: trisPele, parte: base.parte, peso: base.peso }, N, campo, () => folga, (x, y) => corEm(x, y), sai);
+    if (base.mat) for (let i = 0; i < nv; i++) if (campo(i) >= 0) coberto[i] = 1;
     if (saia) {
       const o = pos.length / 3;
       for (let k = 0; k < saia.pos.length; k += 3) {
@@ -335,9 +345,17 @@ export function vestir(base: Malha, corpo: Corpo, pecas: PecaVestir[]): Vestido 
       for (const t of saia.tris) tris.push(t + o);
     }
   });
+  // tira do corpo os triângulos (pele ou roupa íntima) que ficaram totalmente cobertos: menos peso e nada aparece por baixo
+  let trisFinal = tris;
+  if (base.mat && coberto.some(Boolean)) {
+    const m = base.mat, escondida = (i: number) => coberto[i] === 1 && (m[i] === 0 || m[i] === 2);
+    trisFinal = [];
+    for (let t = 0; t < nTrisBase; t += 3) if (!(escondida(tris[t]) && escondida(tris[t + 1]) && escondida(tris[t + 2]))) trisFinal.push(tris[t], tris[t + 1], tris[t + 2]);
+    for (let t = nTrisBase; t < tris.length; t++) trisFinal.push(tris[t]);
+  }
   return {
     malha: {
-      pos: new Float32Array(pos), tris: new Uint32Array(tris), parte: new Uint8Array(parte),
+      pos: new Float32Array(pos), tris: new Uint32Array(trisFinal), parte: new Uint8Array(parte),
       esqueleto: base.esqueleto, cor: new Uint8Array(cor), peso: new Float32Array(peso), mat: new Uint8Array(mat),
     },
     naoMostradas,

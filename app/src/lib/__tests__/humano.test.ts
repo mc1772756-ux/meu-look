@@ -58,7 +58,8 @@ test('poses, roupas e projeção funcionam na malha humana', () => {
     expect(alt(p.pos)[0]).toBeCloseTo(0, 5);
   }
   const v = vestir(base, c, [{ categoria: 'Parte de cima', tipo: 'Camiseta', cor: [200, 30, 30] }, { categoria: 'Parte de baixo', tipo: 'Jeans', cor: [40, 60, 120] }]).malha;
-  expect(v.tris.length).toBeGreaterThan(base.tris.length);
+  expect(v.tris.length).toBeGreaterThan(0);
+  expect(v.tris.length).toBeLessThan(base.tris.length + 60000); // triângulos cobertos saem do corpo
   expect(v.peso!.length).toBe(v.parte!.length);
   const { pontos } = projetar(posar(v, 'sentada'), 0.5, 0.1, 2, 100, 400);
   expect(pontos.length).toBeGreaterThan(0);
