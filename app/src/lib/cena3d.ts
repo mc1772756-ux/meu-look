@@ -19,12 +19,13 @@ export type Cena = {
 const srgbParaLinear = (v: number) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
 const TAB = Float32Array.from({ length: 256 }, (_, i) => srgbParaLinear(i));
 
-export function criarCena(canvas: HTMLCanvasElement, w: number, h: number): Cena {
+export function criarCena(canvas: HTMLCanvasElement, w: number, h: number, aoPerder?: () => void): Cena {
   const r = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   r.setPixelRatio(Math.min(typeof devicePixelRatio === 'number' ? devicePixelRatio : 1, 2));
   r.outputColorSpace = SRGBColorSpace;
   r.toneMapping = ACESFilmicToneMapping;
   r.toneMappingExposure = 0.85;
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); aoPerder?.(); });
   const cena = new Scene();
   const pm = new PMREMGenerator(r);
   const amb = pm.fromScene(new RoomEnvironment(), 0.04);
@@ -38,6 +39,7 @@ export function criarCena(canvas: HTMLCanvasElement, w: number, h: number): Cena
   sol.castShadow = true;
   sol.shadow.mapSize.set(2048, 2048);
   Object.assign(sol.shadow.camera, { left: -900, right: 900, top: 900, bottom: -900, near: 100, far: 4000 });
+  sol.shadow.camera.updateProjectionMatrix();
   sol.shadow.bias = -0.0004;
   sol.shadow.normalBias = 1.2;
   sol.shadow.radius = 4;
@@ -50,7 +52,10 @@ export function criarCena(canvas: HTMLCanvasElement, w: number, h: number): Cena
     clearcoat: 0.06, clearcoatRoughness: 0.5,
   });
   // pele: luz "embrulhada" e sombra avermelhada (espalhamento sob a pele, aproximado)
+  const ancoras = ['#include <common>', '#include <begin_vertex>', '#include <color_fragment>', '#include <normal_fragment_maps>', '#include <roughnessmap_fragment>', '#include <opaque_fragment>'];
   mat.onBeforeCompile = (sh) => {
+    // se o three mudar esses pontos de encaixe, o efeito de pele some em silêncio: avisa
+    for (const a of ancoras) if (!sh.fragmentShader.includes(a) && !sh.vertexShader.includes(a)) console.warn('cena3d: âncora de shader ausente', a);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aMat;\nvarying float vMat;\nvarying vec3 vObj;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat;\nvObj = position;');
@@ -83,7 +88,8 @@ float vn(vec3 x) {
         vec3 R1 = cross(sY, normal), R2 = cross(normal, sX);
         float det = dot(sX, R1);
         vec3 gr = sign(det) * (dH.x * R1 + dH.y * R2);
-        normal = normalize(abs(det) * normal - gr);
+        vec3 nn = abs(det) * normal - gr;
+        if (dot(nn, nn) > 1e-12) normal = normalize(nn);
       }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vMat > 2.5 ? 0.08 : (vMat > 1.5 ? 0.88 : (vMat > 0.5 ? 0.42 : roughnessFactor));')
       .replace(

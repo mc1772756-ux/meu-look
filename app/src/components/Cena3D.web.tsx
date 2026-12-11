@@ -11,7 +11,7 @@ export function Cena3D(p: PropsCena) {
 
   useEffect(() => {
     if (!ref.current) return;
-    try { cena.current = criarCena(ref.current, largura, altura); } catch (e) { console.warn('WebGL indisponível, usando Skia', e); setFalhou(true); return; }
+    try { cena.current = criarCena(ref.current, largura, altura, () => setFalhou(true)); } catch (e) { console.warn('WebGL indisponível, usando Skia', e); setFalhou(true); return; }
     return () => { cena.current?.fim(); cena.current = null; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 

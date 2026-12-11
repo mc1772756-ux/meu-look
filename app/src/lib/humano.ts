@@ -104,7 +104,7 @@ export function gerarMalhaHumana(c: Corpo, op: OpcoesHumano = {}): Malha {
   // 1) escala uniforme até a altura, pés no chão
   let ymin = Infinity, ymax = -Infinity;
   for (let i = 0; i < HUMANO_META.nCorpo; i++) { ymin = Math.min(ymin, m.pos[i * 3 + 1]); ymax = Math.max(ymax, m.pos[i * 3 + 1]); }
-  const s = c.alturaCm / (ymax - ymin);
+  const s = c.alturaCm / Math.max(1e-6, ymax - ymin);
   const pos = new Float32Array(nv * 3);
   for (let i = 0; i < nv; i++) { pos[i * 3] = m.pos[i * 3] * s; pos[i * 3 + 1] = (m.pos[i * 3 + 1] - ymin) * s; pos[i * 3 + 2] = m.pos[i * 3 + 2] * s; }
   const jun = (k: string): [number, number, number] => [J[k][0] * 10 * s, (J[k][1] * 10 - ymin) * s, J[k][2] * 10 * s];

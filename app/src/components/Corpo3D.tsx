@@ -12,7 +12,8 @@ const NOME_POSE: Record<PoseAvatar, string> = { fotos: 'Como nas fotos', 'em pé
 /** Avatar 3D girável: arraste para os lados para girar, para cima/baixo para inclinar. Muda de pose pelos chips. */
 export function Corpo3D({ corpo, largura, altura, pecas, pele }: { corpo: Corpo; largura: number; altura: number; pecas?: PecaVestir[]; pele?: number[] }) {
   // malha humana (MakeHuman, CC0) ajustada ao corpo; se falhar, volta para o corpo de tubos
-  const base = useMemo(() => { try { return gerarMalhaHumana(corpo, { pele }); } catch (e) { console.warn('malha humana falhou, usando tubos', e); return gerarMalha(corpo); } }, [corpo, pele]);
+  const chavePele = pele?.join(',');
+  const base = useMemo(() => { try { return gerarMalhaHumana(corpo, { pele: chavePele ? chavePele.split(',').map(Number) : undefined }); } catch (e) { console.warn('malha humana falhou, usando tubos', e); return gerarMalha(corpo); } }, [corpo, chavePele]);
   const [pose, setPose] = useState<PoseAvatar>('em pé');
   const vestida = useMemo(() => (pecas?.length ? vestir(base, corpo, pecas).malha : base), [base, corpo, pecas]);
   const malha = useMemo(() => posar(vestida, pose), [vestida, pose]);
