@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Skia } from '@shopify/react-native-skia';
-import { lerCorpo, listarPecas, type CorpoSalvo, type Peca } from '../../lib/armazenamento';
+import { lerCorpo, lerPerfil, listarPecas, type CorpoSalvo, type Peca } from '../../lib/armazenamento';
+import { cabeloDoPerfil, peleDoPerfil } from '../../lib/aparencia';
 import type { Corpo } from '../../lib/corpo';
 import { CORES, GRUPOS } from '../../lib/guardaRoupa';
 import { lerPixels, reduzir } from '../../lib/imagem';
@@ -35,6 +36,7 @@ export default function ProvarNo3D() {
   const params = useLocalSearchParams<{ vestir?: string | string[] }>();
   const pedido = Array.isArray(params.vestir) ? params.vestir.join(',') : params.vestir ?? '';
   const [salvo, setSalvo] = useState<CorpoSalvo | null | undefined>(undefined);
+  const [aparencia, setAparencia] = useState<{ pele?: number[]; cabelo?: number[] }>({});
   const [pecas, setPecas] = useState<Peca[]>([]);
   const [sel, setSel] = useState<string[]>([]);
   const [vestindo, setVestindo] = useState<PecaVestir[]>([]);
@@ -42,7 +44,8 @@ export default function ProvarNo3D() {
 
   useFocusEffect(useCallback(() => {
     (async () => {
-      const [c, ps] = await Promise.all([lerCorpo(), listarPecas()]);
+      const [c, ps, perfil] = await Promise.all([lerCorpo(), listarPecas(), lerPerfil()]);
+      setAparencia({ pele: peleDoPerfil(perfil), cabelo: cabeloDoPerfil(perfil) });
       setSalvo(c); setPecas(ps);
       // Looks (e outras telas) abrem esta tela com ?vestir=id1,id2
       const pedidas = pedido.split(',').filter((id) => ps.some((p) => p.id === id));
@@ -91,7 +94,7 @@ export default function ProvarNo3D() {
 
   return (
     <ScrollView style={s.tela} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40, alignItems: 'center' }}>
-      <Corpo3D corpo={salvo.dados as Corpo} largura={lw} altura={lh} pecas={vestindo} />
+      <Corpo3D corpo={salvo.dados as Corpo} largura={lw} altura={lh} pecas={vestindo} pele={aparencia.pele} cabelo={aparencia.cabelo} />
       {carregando && <ActivityIndicator color={cor.rosa} />}
       {semMolde.length > 0 && <Aviso tipo="erro" texto={`${semMolde.map((p) => p.tipo ?? p.categoria).join(', ')}: ainda não aparece no 3D.`} />}
       <View style={{ width: lw, gap: 10 }}>

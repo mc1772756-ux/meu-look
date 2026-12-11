@@ -4,6 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { lerCorpo, lerPerfil, salvarPerfil, type Perfil } from '../../lib/armazenamento';
 import { BIOTIPOS, lerAltura, lerNumero, sugerirBiotipo, validarPerfil, type Erros } from '../../lib/perfil';
 import { medidas, type Corpo } from '../../lib/corpo';
+import { CORES_CABELO, TONS_PELE } from '../../lib/aparencia';
 import { tamanhoSugerido } from '../../lib/caimento';
 import { Aviso, Botao, Cartao, Icone, Secao, cor, s } from '../../components/ui';
 
@@ -17,6 +18,8 @@ export default function PerfilTela() {
   const [idade, setIdade] = useState('');
   const [cidade, setCidade] = useState('');
   const [biotipo, setBiotipo] = useState<string | undefined>();
+  const [tom, setTom] = useState<number | undefined>();
+  const [corCab, setCorCab] = useState<number | undefined>();
   const [erros, setErros] = useState<Erros>({});
   const [aviso, setAviso] = useState('');
   const [corpo, setCorpo] = useState<Corpo | null>(null);
@@ -30,6 +33,7 @@ export default function PerfilTela() {
       setIdade(p.idade ? String(p.idade) : '');
       setCidade(p.cidade ?? '');
       setBiotipo(p.biotipo);
+      setTom(p.tomPele); setCorCab(p.corCabelo);
       setMed({ busto: p.busto ? String(p.busto) : '', cintura: p.cintura ? String(p.cintura) : '',
         quadril: p.quadril ? String(p.quadril) : '', calcado: p.calcado ? String(p.calcado) : '' });
       const c = await lerCorpo();
@@ -45,7 +49,7 @@ export default function PerfilTela() {
     const p = lerNumero(peso), a = lerAltura(altura), i = lerNumero(idade);
     const nums = Object.fromEntries(CAMPOS_MEDIDA.map(([k]) => [k, lerNumero(med[k])])) as Record<MedidaCampo, number | null | undefined>;
     const novo: Perfil = {
-      peso: p ?? undefined, altura: a ?? undefined, idade: i ?? undefined, cidade: cidade.trim() || undefined, biotipo,
+      peso: p ?? undefined, altura: a ?? undefined, idade: i ?? undefined, cidade: cidade.trim() || undefined, biotipo, tomPele: tom, corCabelo: corCab,
       busto: nums.busto ?? undefined, cintura: nums.cintura ?? undefined, quadril: nums.quadril ?? undefined, calcado: nums.calcado ?? undefined,
     };
     const e: Erros = { ...validarPerfil(novo) };
@@ -135,6 +139,22 @@ export default function PerfilTela() {
             </Pressable>
           );
         })}
+      </View>
+
+      <View style={{ gap: 8 }}>
+        <Secao>Aparência do avatar</Secao>
+        {([['Tom de pele', TONS_PELE, tom, setTom], ['Cabelo', CORES_CABELO, corCab, setCorCab]] as const).map(([titulo, lista, sel, set]) => (
+          <View key={titulo} style={{ gap: 6 }}>
+            <Text style={s.legenda}>{titulo}{sel !== undefined ? `: ${lista[sel].nome}` : ''}</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+              {lista.map((o, i) => (
+                <Pressable key={o.nome} accessibilityRole="radio" accessibilityLabel={o.nome} accessibilityState={{ selected: sel === i }}
+                  onPress={() => set(sel === i ? undefined : i)}
+                  style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: `rgb(${o.rgb.join(',')})`, borderWidth: sel === i ? 3 : 1, borderColor: sel === i ? cor.amora : cor.contorno }} />
+              ))}
+            </View>
+          </View>
+        ))}
       </View>
 
       <Aviso texto={aviso} />

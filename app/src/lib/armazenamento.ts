@@ -190,6 +190,8 @@ export type Perfil = {
   peso?: number; altura?: number; idade?: number; cidade?: string; biotipo?: string;
   /** Medidas digitadas (cm) e numeração do calçado; valem mais que as do corpo 3D. */
   busto?: number; cintura?: number; quadril?: number; calcado?: number;
+  /** Índices em TONS_PELE / CORES_CABELO (lib/aparencia). */
+  tomPele?: number; corCabelo?: number;
 };
 export const lerPerfil = async (): Promise<Perfil> => (await lerObjeto<Perfil>(CHAVES.perfil)) ?? {};
 export const salvarPerfil = (p: Perfil) => gravar(CHAVES.perfil, p);

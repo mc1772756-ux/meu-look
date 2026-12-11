@@ -10,10 +10,10 @@ import { Chip, cor, s, sombra } from './ui';
 const NOME_POSE: Record<PoseAvatar, string> = { fotos: 'Como nas fotos', 'em pé': 'Em pé', 'em T': 'Em T', sentada: 'Sentada', andando: 'Andando' };
 
 /** Avatar 3D girável: arraste para os lados para girar, para cima/baixo para inclinar. Muda de pose pelos chips. */
-export function Corpo3D({ corpo, largura, altura, pecas, pele }: { corpo: Corpo; largura: number; altura: number; pecas?: PecaVestir[]; pele?: number[] }) {
+export function Corpo3D({ corpo, largura, altura, pecas, pele, cabelo }: { corpo: Corpo; largura: number; altura: number; pecas?: PecaVestir[]; pele?: number[]; cabelo?: number[] }) {
   // malha humana (MakeHuman, CC0) ajustada ao corpo; se falhar, volta para o corpo de tubos
-  const chavePele = pele?.join(',');
-  const base = useMemo(() => { try { return gerarMalhaHumana(corpo, { pele: chavePele ? chavePele.split(',').map(Number) : undefined }); } catch (e) { console.warn('malha humana falhou, usando tubos', e); return gerarMalha(corpo); } }, [corpo, chavePele]);
+  const chavePele = pele?.join(','), chaveCabelo = cabelo?.join(',');
+  const base = useMemo(() => { try { return gerarMalhaHumana(corpo, { pele: chavePele ? chavePele.split(',').map(Number) : undefined, cabelo: chaveCabelo ? chaveCabelo.split(',').map(Number) : undefined }); } catch (e) { console.warn('malha humana falhou, usando tubos', e); return gerarMalha(corpo); } }, [corpo, chavePele, chaveCabelo]);
   const [pose, setPose] = useState<PoseAvatar>('em pé');
   const vestida = useMemo(() => (pecas?.length ? vestir(base, corpo, pecas).malha : base), [base, corpo, pecas]);
   const malha = useMemo(() => posar(vestida, pose), [vestida, pose]);

@@ -3,6 +3,7 @@ import { ActivityIndicator, Image, ScrollView, Text, View, useWindowDimensions }
 import { router, useFocusEffect } from 'expo-router';
 import { apagarCorpo, apagarFotosDoCorpo, lerCorpo, lerPerfil, type CorpoSalvo } from '../../lib/armazenamento';
 import { medidas, type Corpo } from '../../lib/corpo';
+import { cabeloDoPerfil, peleDoPerfil } from '../../lib/aparencia';
 import { sugerirBiotipo } from '../../lib/perfil';
 import { Corpo3D } from '../../components/Corpo3D';
 import { Botao, Cartao, Secao, Vazio, confirmar, cor, s } from '../../components/ui';
@@ -11,11 +12,12 @@ export default function MeuCorpo() {
   const { width, height } = useWindowDimensions();
   const [salvo, setSalvo] = useState<CorpoSalvo | null | undefined>(undefined);
   const [biotipo, setBiotipo] = useState<string | undefined>();
+  const [aparencia, setAparencia] = useState<{ pele?: number[]; cabelo?: number[] }>({});
   const [verFotos, setVerFotos] = useState(false);
 
   useFocusEffect(useCallback(() => {
     lerCorpo().then(setSalvo);
-    lerPerfil().then((p) => setBiotipo(p.biotipo));
+    lerPerfil().then((p) => { setBiotipo(p.biotipo); setAparencia({ pele: peleDoPerfil(p), cabelo: cabeloDoPerfil(p) }); });
   }, []));
 
   if (salvo === undefined) return <View style={s.tela}><ActivityIndicator color={cor.rosa} style={{ marginTop: 40 }} /></View>;
@@ -36,7 +38,7 @@ export default function MeuCorpo() {
 
   return (
     <ScrollView style={s.tela} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40, alignItems: 'center' }}>
-      <Corpo3D corpo={corpo} largura={lw} altura={lh} />
+      <Corpo3D corpo={corpo} largura={lw} altura={lh} pele={aparencia.pele} cabelo={aparencia.cabelo} />
       <Cartao style={{ width: lw, gap: 10 }}>
         <Secao>Medidas estimadas</Secao>
         <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
