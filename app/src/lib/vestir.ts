@@ -265,7 +265,7 @@ export function vestir(base: Malha, corpo: Corpo, pecas: PecaVestir[]): Vestido 
   const tris: number[] = Array.from(base.tris);
   const parte: number[] = Array.from(base.parte ?? new Uint8Array(nv));
   const cor: number[] = [];
-  for (let i = 0; i < nv; i++) cor.push(...(base.cor ? [base.cor[i * 3], base.cor[i * 3 + 1], base.cor[i * 3 + 2]] : PELE));
+  for (let i = 0; i < nv; i++) cor.push(...(base.cor && base.cor.length >= nv * 3 ? [base.cor[i * 3], base.cor[i * 3 + 1], base.cor[i * 3 + 2]] : PELE));
   const naoMostradas: PecaVestir[] = [];
   // a gola não passa da base do pescoço desta pessoa (nem todo mundo tem o ombro na mesma altura)
   const pesc = corpo.aneis.filter((a) => a.e.length === 1 && a.y >= A * 0.7 && a.y <= A * 0.93);
