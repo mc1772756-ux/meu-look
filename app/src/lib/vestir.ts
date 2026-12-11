@@ -5,6 +5,7 @@
  * projetada de frente (a foto de uma peça estendida tem as mangas abertas, como o avatar nas fotos).
  * Tudo é código puro, para ser testado; a tela só desenha.
  */
+import { cascar, type Saida } from './casca';
 import { normaisDosVertices, type Corpo, type Elipse, type Malha } from './corpo';
 import type { Pixels } from './recorte';
 
@@ -266,6 +267,8 @@ export function vestir(base: Malha, corpo: Corpo, pecas: PecaVestir[]): Vestido 
   const parte: number[] = Array.from(base.parte ?? new Uint8Array(nv));
   const cor: number[] = [];
   for (let i = 0; i < nv; i++) cor.push(...(base.cor && base.cor.length >= nv * 3 ? [base.cor[i * 3], base.cor[i * 3 + 1], base.cor[i * 3 + 2]] : PELE));
+  const peso: number[] = Array.from(base.peso ?? new Float32Array(nv).fill(1));
+  const sai: Saida = { pos, tris, parte, cor, peso };
   const naoMostradas: PecaVestir[] = [];
   // a gola não passa da base do pescoço desta pessoa (nem todo mundo tem o ombro na mesma altura)
   const pesc = corpo.aneis.filter((a) => a.e.length === 1 && a.y >= A * 0.7 && a.y <= A * 0.93);
@@ -278,7 +281,7 @@ export function vestir(base: Malha, corpo: Corpo, pecas: PecaVestir[]): Vestido 
     const acc = acessorio(p, corpo, base);
     if (acc) {
       const o = pos.length / 3;
-      pos.push(...acc.pos); parte.push(...acc.parte);
+      pos.push(...acc.pos); parte.push(...acc.parte); peso.push(...acc.parte.map(() => 1));
       for (const t of acc.tris) tris.push(t + o);
       const cc = p.textura ? (preparar(p.textura)?.media ?? p.cor) : p.cor;
       for (let k = 0; k < acc.pos.length / 3; k++) cor.push(...cc.map(Math.round));
@@ -288,56 +291,39 @@ export function vestir(base: Malha, corpo: Corpo, pecas: PecaVestir[]): Vestido 
     if (!m) { naoMostradas.push(p); return; }
     const folga = m.folga + camada * 0.25; // cada peça por cima fica um pouco mais para fora
     const caixa = p.textura ? preparar(p.textura) : null;
-    const cobre = new Int32Array(nv).fill(-1);
-    const sel: number[] = [];
-    for (let i = 0; i < nv; i++) {
+    const campo = (i: number): number => {
       const x = base.pos[i * 3], y = base.pos[i * 3 + 1], z = base.pos[i * 3 + 2];
       const pt = base.parte?.[i] ?? 0;
-      let ok = false;
-      if (pt === 0) ok = !!m.tronco?.some(([de, ate]) => y <= emY(de) && y >= emY(ate));
-      else if (pt === 1 || pt === 2) ok = (m.perna != null && y >= emY(m.perna)) || (m.pes != null && y <= m.pes * A);
-      else {
-        const b = base.esqueleto?.bracos[pt - 3];
-        if (b && m.manga) ok = Math.hypot(x - b.ombro[0], y - b.ombro[1], z - b.ombro[2]) <= m.manga * b.comp;
-      }
-      if (ok) { cobre[i] = 0; sel.push(i); }
-    }
+      if (pt === 0) return m.tronco ? Math.max(...m.tronco.map(([de, ate]) => (ate === 'V' && m.perna != null ? emY(de) - y : Math.min(emY(de) - y, y - emY(ate))))) : -1;
+      if (pt === 1 || pt === 2) return Math.max(m.perna != null ? y - emY(m.perna) : -1, m.pes != null ? m.pes * A - y : -1);
+      const b = base.esqueleto?.bracos[pt - 3];
+      return b && m.manga ? m.manga * b.comp - Math.hypot(x - b.ombro[0], y - b.ombro[1], z - b.ombro[2]) : -1;
+    };
     // caixa da área coberta (na pose das fotos), para projetar a foto da peça de frente
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     const usar = (x: number, y: number) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); };
-    for (const i of sel) usar(base.pos[i * 3], base.pos[i * 3 + 1]);
+    for (let i = 0; i < nv; i++) if (campo(i) >= 0) usar(base.pos[i * 3], base.pos[i * 3 + 1]);
     const saia = m.saia ? tuboSaia(corpo, (CINTURA + 0.015) * A, m.saia.barra * A, folga, m.saia.roda) : null; // começa um pouco acima: sem fresta na cintura
     if (saia) for (let k = 0; k < saia.pos.length; k += 3) usar(saia.pos[k], saia.pos[k + 1]);
     const corEm = (x: number, y: number): number[] => (p.textura && caixa
       ? amostrar(p.textura, caixa, (x - x0) / Math.max(1, x1 - x0), (y1 - y) / Math.max(1, y1 - y0))
       : p.cor);
 
-    const ini = pos.length / 3;
-    sel.forEach((i, k) => {
-      cobre[i] = ini + k;
-      const x = base.pos[i * 3], y = base.pos[i * 3 + 1], z = base.pos[i * 3 + 2];
-      pos.push(x + N[i * 3] * folga, y + N[i * 3 + 1] * folga, z + N[i * 3 + 2] * folga);
-      parte.push(base.parte?.[i] ?? 0);
-      cor.push(...corEm(x, y).map(Math.round));
-    });
-    for (let t = 0; t < base.tris.length; t += 3) {
-      const a = cobre[base.tris[t]], b = cobre[base.tris[t + 1]], c = cobre[base.tris[t + 2]];
-      if (a >= 0 && b >= 0 && c >= 0) tris.push(a, b, c);
-    }
+    cascar({ pos: base.pos, tris: base.tris, parte: base.parte, peso: base.peso }, N, campo, () => folga, (x, y) => corEm(x, y), sai);
     if (saia) {
       const o = pos.length / 3;
       for (let k = 0; k < saia.pos.length; k += 3) {
         pos.push(saia.pos[k], saia.pos[k + 1], saia.pos[k + 2]);
         cor.push(...corEm(saia.pos[k], saia.pos[k + 1]).map(Math.round));
       }
-      parte.push(...saia.parte);
+      parte.push(...saia.parte); peso.push(...saia.parte.map(() => 1));
       for (const t of saia.tris) tris.push(t + o);
     }
   });
   return {
     malha: {
       pos: new Float32Array(pos), tris: new Uint32Array(tris), parte: new Uint8Array(parte),
-      esqueleto: base.esqueleto, cor: new Uint8Array(cor),
+      esqueleto: base.esqueleto, cor: new Uint8Array(cor), peso: new Float32Array(peso),
     },
     naoMostradas,
   };

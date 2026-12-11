@@ -644,6 +644,8 @@ export type Malha = {
   pos: Float32Array; tris: Uint32Array; parte?: Uint8Array; esqueleto?: Esqueleto;
   /** cor RGB de cada vértice (roupas); sem ela, tudo na cor da pele */
   cor?: Uint8Array;
+  /** peso (0..1) da rotação de ombro/quadril em cada vértice (malha humana: junta macia) */
+  peso?: Float32Array;
 };
 type Junta = [number, number, number];
 /** Juntas na pose das fotos (cm). Braço: ombro, ângulo com a vertical (rad) e comprimento. */
@@ -897,7 +899,7 @@ export function posar(mal: Malha, pose: PoseAvatar): Malha {
         // canela: dobra no joelho (para trás), com mistura perto dele
         const t = Math.min(1, Math.max(0, (joelho[1] + zona - p[1]) / (2 * zona)));
         if (t > 0) p = mistura(p, giraX(p, joelho, -g.joelho[j] * rad), t);
-        p = giraX(p, quadril, g.quadril[j] * rad);
+        p = giraX(p, quadril, g.quadril[j] * rad * (mal.peso ? mal.peso[i] : 1));
       }
     } else if (parte === 5 && E.pernas.length === 2) {
       // saia/vestido: um bloco só, gira com a média das pernas (não abre ao sentar); ao andar, alarga para as pernas não furarem
@@ -916,8 +918,9 @@ export function posar(mal: Malha, pose: PoseAvatar): Malha {
         const dO = dist(p, ombro), dC = Math.hypot(cotovelo[0] - ombro[0], cotovelo[1] - ombro[1]);
         const t = Math.min(1, Math.max(0, (dO - dC + zona) / (2 * zona)));
         if (t > 0) p = mistura(p, giraX(p, cotovelo, g.cotovelo[j] * rad), t);
-        if (g.abertura != null) p = giraZ(p, ombro, lado * (g.abertura * rad - ang));
-        p = giraX(p, ombro, g.ombro[j] * rad);
+        const w = mal.peso ? mal.peso[i] : 1;
+        if (g.abertura != null) p = giraZ(p, ombro, lado * (g.abertura * rad - ang) * w);
+        p = giraX(p, ombro, g.ombro[j] * rad * w);
       }
     }
     out[i * 3] = p[0]; out[i * 3 + 1] = p[1]; out[i * 3 + 2] = p[2];
