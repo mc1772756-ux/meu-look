@@ -8,6 +8,7 @@ import {
   type FotoExtra, type Pose, type PoseFoto, type Silhueta,
 } from '../../lib/corpo';
 import { bitmapParaImagem, decodificar, reduzir, lerPixels, paraJpeg, type Bitmap } from '../../lib/imagem';
+import { estimarPele, peleDeHex } from '../../lib/paleta';
 import { LIMITES, lerAltura, lerNumero, validarPerfil } from '../../lib/perfil';
 import { Aviso, Botao, BotaoIcone, Cartao, Secao, cor, pegarImagem, s } from '../../components/ui';
 
@@ -133,8 +134,16 @@ export default function FotosCorpo() {
       const perfil = await lerPerfil();
 
       await salvarCorpo({ criadoEm: Date.now(), alturaCm, fotos: uris, qtdFotos: uris.length, diagonais, dados: corpo });
-      const novo = { ...perfil, altura: alturaCm, ...(pesoOk ? { peso: pesoOk } : {}), ...(idadeOk ? { idade: idadeOk } : {}) };
-      if (novo.altura !== perfil.altura || novo.peso !== perfil.peso || novo.idade !== perfil.idade) await salvarPerfil(novo);
+      // tom de pele pela foto de frente (só a cor média fica guardada); tom escolhido à mão é mantido
+      let pele = perfil.pele;
+      const f0 = boas('frente')[0];
+      if (!pele || pele.auto) {
+        const k = segmentarPessoa(f0.bmp.px, f0.bmp.w, f0.bmp.h, f0.tol);
+        const hex = f0.sil ? estimarPele(f0.bmp.px, k, f0.sil) : null;
+        if (hex) pele = peleDeHex(hex);
+      }
+      const novo = { ...perfil, altura: alturaCm, ...(pesoOk ? { peso: pesoOk } : {}), ...(idadeOk ? { idade: idadeOk } : {}), ...(pele ? { pele } : {}) };
+      if (novo.altura !== perfil.altura || novo.peso !== perfil.peso || novo.idade !== perfil.idade || novo.pele !== perfil.pele) await salvarPerfil(novo);
       router.replace('/corpo');
     } catch (e) { setErro((e as Error).message); } finally { setOcupado(null); }
   }

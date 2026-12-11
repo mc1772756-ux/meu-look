@@ -3,6 +3,8 @@ import { Platform } from 'react-native';
 import { novoId } from './camadas';
 import { GRUPOS, normalizarClassificacao, type Grupo } from './guardaRoupa';
 import type { Nota, Registro } from './gosto';
+import type { Pele } from './paleta';
+import type { Uso } from './usos';
 
 /** Grupos do guarda-roupa (nome mantido por compatibilidade). */
 export const CATEGORIAS = GRUPOS;
@@ -21,7 +23,7 @@ export type Look = { id: string; uri: string; pecas: string[]; criadoEm: number 
 
 const CHAVES = {
   pecas: 'provador:pecas', fotos: 'provador:fotos', looks: 'provador:looks', fotoAtual: 'provador:fotoAtual',
-  perfil: 'provador:perfil', corpo: 'provador:corpo', combinacoes: 'provador:combinacoes', gosto: 'provador:gosto',
+  perfil: 'provador:perfil', corpo: 'provador:corpo', combinacoes: 'provador:combinacoes', usos: 'provador:usos', gosto: 'provador:gosto',
 };
 
 async function ler<T>(chave: string): Promise<T[]> {
@@ -87,6 +89,11 @@ export async function apagarPeca(id: string): Promise<void> {
   const alvo = todas.find((p) => p.id === id);
   await gravar(CHAVES.pecas, todas.filter((p) => p.id !== id));
   if (alvo) await apagarImagem(alvo.uri);
+  // tira a peça do calendário; o dia que ficar sem peças some
+  const usos = await listarUsos();
+  if (usos.some((u) => u.pecas.includes(id))) {
+    await gravar(CHAVES.usos, usos.map((u) => ({ ...u, pecas: u.pecas.filter((x) => x !== id) })).filter((u) => u.pecas.length));
+  }
   // tira a peça das combinações salvas; a que ficar vazia é apagada
   const combos = await listarCombinacoes();
   if (combos.some((c) => c.pecas.includes(id))) {
@@ -185,11 +192,25 @@ export async function registrarGosto(r: Omit<Registro, 'id' | 'criadoEm'>): Prom
   await gravar(CHAVES.gosto, [...regs, novo].slice(-MAX_REGISTROS));
 }
 
+// Calendário: o que vestiu em cada dia
+const MAX_USOS = 2000;
+export const listarUsos = () => ler<Uso>(CHAVES.usos);
+export async function registrarUso(u: Omit<Uso, 'id'>): Promise<Uso> {
+  const novo: Uso = { ...u, id: novoId('u') };
+  await gravar(CHAVES.usos, [...(await listarUsos()), novo].slice(-MAX_USOS));
+  return novo;
+}
+export async function apagarUso(id: string): Promise<void> {
+  await gravar(CHAVES.usos, (await listarUsos()).filter((u) => u.id !== id));
+}
+
 // Perfil
 export type Perfil = {
   peso?: number; altura?: number; idade?: number; cidade?: string; biotipo?: string;
   /** Medidas digitadas (cm) e numeração do calçado; valem mais que as do corpo 3D. */
   busto?: number; cintura?: number; quadril?: number; calcado?: number;
+  /** Tom de pele (estimado pelas fotos do avatar ou escolhido à mão). */
+  pele?: Pele;
 };
 export const lerPerfil = async (): Promise<Perfil> => (await lerObjeto<Perfil>(CHAVES.perfil)) ?? {};
 export const salvarPerfil = (p: Perfil) => gravar(CHAVES.perfil, p);

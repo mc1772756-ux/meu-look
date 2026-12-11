@@ -27,6 +27,9 @@ export default function Raiz() {
         <Stack.Screen name="peca/[id]" options={{ title: 'Editar peça' }} />
         <Stack.Screen name="look/montar" options={{ title: 'Montar look' }} />
         <Stack.Screen name="look/sugerir" options={{ title: 'Sugestões de look' }} />
+        <Stack.Screen name="paleta" options={{ title: 'Minha paleta' }} />
+        <Stack.Screen name="look/calendario" options={{ title: 'Calendário de looks' }} />
+        <Stack.Screen name="look/paradas" options={{ title: 'Peças paradas' }} />
         <Stack.Screen name="corpo/fotos" options={{ title: 'Fotos para o corpo 3D' }} />
         <Stack.Screen name="corpo/index" options={{ title: 'Meu corpo 3D' }} />
       </Stack>

@@ -78,3 +78,14 @@ test('apagar peça tira ela das combinações', async () => {
   await A.apagarPeca(p1.id);
   expect((await A.listarCombinacoes()).map((c) => c.pecas)).toEqual([[p2.id]]);
 });
+
+test('calendário: registra usos e apagar a peça a tira do dia', async () => {
+  const a = await A.adicionarPeca({ uri: 'a', categoria: 'Parte de cima', w: 1, h: 1 });
+  const b = await A.adicionarPeca({ uri: 'b', categoria: 'Parte de baixo', w: 1, h: 1 });
+  await A.registrarUso({ dia: '2026-06-01', pecas: [a.id, b.id] });
+  const so = await A.registrarUso({ dia: '2026-06-02', pecas: [a.id] });
+  await A.apagarPeca(a.id);
+  expect((await A.listarUsos()).map((u) => u.pecas)).toEqual([[b.id]]);
+  await A.apagarUso(so.id);
+  expect(await A.listarUsos()).toHaveLength(1);
+});

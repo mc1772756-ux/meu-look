@@ -55,7 +55,7 @@ export default function PerfilTela() {
     if (i === null) e.idade = 'Digite só números, ex.: 34';
     setErros(e);
     if (Object.keys(e).length) return;
-    await salvarPerfil(novo);
+    await salvarPerfil({ ...novo, pele: (await lerPerfil()).pele });
     setAviso('Perfil salvo');
   }
 
@@ -162,6 +162,7 @@ export default function PerfilTela() {
           </>
         )}
       </Cartao>
+      <Botao tipo="secundario" icone="brilho" titulo="Minha paleta de cores" onPress={() => router.push('/paleta')} testID="ver-paleta" />
     </ScrollView>
   );
 }

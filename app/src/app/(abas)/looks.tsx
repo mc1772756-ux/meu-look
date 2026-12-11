@@ -2,8 +2,9 @@ import { useCallback, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import {
-  apagarCombinacao, apagarLook, atualizarCombinacao, listarCombinacoes, listarLooks, listarPecas, type Combinacao, type Look, type Peca,
+  apagarCombinacao, apagarLook, atualizarCombinacao, listarCombinacoes, listarLooks, listarPecas, listarUsos, type Combinacao, type Look, type Peca,
 } from '../../lib/armazenamento';
+import { pecasParadas } from '../../lib/usos';
 import { compartilhar } from '../../lib/compartilhar';
 import { ordenarParaVestir } from '../../lib/sugestoes';
 import { MiniLook } from '../../components/MiniLook';
@@ -17,11 +18,13 @@ export default function Looks() {
   const [porId, setPorId] = useState<Record<string, Peca>>({});
   const [aba, setAba] = useState<'combinacoes' | 'provados'>('combinacoes');
   const [erro, setErro] = useState('');
+  const [paradas, setParadas] = useState(0);
   const { width } = useWindowDimensions();
   const lado = (Math.min(width, 900) - 16 * 2 - 12) / 2;
 
   const carregar = useCallback(async () => {
     const [l, c, ps] = await Promise.all([listarLooks(), listarCombinacoes(), listarPecas()]);
+    listarUsos().then((u) => setParadas(pecasParadas(ps, u).length));
     setLooks(l); setCombos(c); setPorId(Object.fromEntries(ps.map((p) => [p.id, p])));
   }, []);
   useFocusEffect(useCallback(() => { carregar(); }, [carregar]));
@@ -90,6 +93,11 @@ export default function Looks() {
     <ScrollView style={s.tela} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40, maxWidth: 900, width: '100%', alignSelf: 'center' }}>
       <Botao icone="brilho" titulo="Sugerir looks para mim" onPress={() => router.push('/look/sugerir')} testID="sugerir-looks" />
       <Botao tipo="secundario" icone="cabide" titulo="Montar uma combinação" onPress={() => router.push('/look/montar')} testID="montar-look" />
+
+      <View style={{ flexDirection: 'row', gap: 12 }}>
+        <View style={{ flex: 1 }}><Botao tipo="secundario" icone="galeria" titulo="Calendário" onPress={() => router.push('/look/calendario')} testID="abrir-calendario" /></View>
+        <View style={{ flex: 1 }}><Botao tipo="secundario" icone="cabide" titulo={paradas ? `Paradas · ${paradas}` : 'Peças paradas'} onPress={() => router.push('/look/paradas')} testID="abrir-paradas" /></View>
+      </View>
 
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
         <Chip titulo={`Combinações · ${visiveis.length}`} ativo={aba === 'combinacoes'} onPress={() => setAba('combinacoes')} />
