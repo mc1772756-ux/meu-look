@@ -85,7 +85,13 @@ function faixas(pos: Float32Array, tris: Uint32Array, sel: (i: number) => boolea
     rx: suave(pega(x0, x1, (a, b) => (b - a) / 2)), rz: suave(pega(z0, z1, (a, b) => (b - a) / 2)),
   };
 }
-const F = (f: Faixas, k: 'cx' | 'cz' | 'rx' | 'rz', y: number) => interp(f.cx.map((_, i) => i * PASSO), f[k], y);
+const EIXOS = new Map<number, number[]>();
+const F = (f: Faixas, k: 'cx' | 'cz' | 'rx' | 'rz', y: number) => {
+  const n = f.cx.length;
+  let ys = EIXOS.get(n);
+  if (!ys) { ys = Array.from({ length: n }, (_, i) => i * PASSO); EIXOS.set(n, ys); }
+  return interp(ys, f[k], y);
+};
 
 export type OpcoesHumano = { pele?: number[]; cabelo?: number[]; roupaIntima?: boolean; corIntima?: number[]; /** 0 = malha original, 1 = segue as medidas do Corpo */ ajuste?: number };
 export const CABELO_PADRAO = [58, 40, 32];
@@ -189,7 +195,7 @@ export function gerarMalhaHumana(c: Corpo, op: OpcoesHumano = {}): Malha {
 
   // 5) cor: pele (tom ajustável), olhos vêm do modelo
   const cor = new Uint8Array(m.cor);
-  const pele = op.pele ?? [226, 178, 158], base0 = [226, 178, 158];
+  const pele = op.pele && op.pele.length >= 3 && op.pele.every(Number.isFinite) ? op.pele : [226, 178, 158], base0 = [226, 178, 158];
   const cabelo = op.cabelo ?? CABELO_PADRAO;
   for (let i = 0; i < HUMANO_META.nCorpo; i++)
     for (let k = 0; k < 3; k++) cor[i * 3 + k] = Math.round(lim((m.cor[i * 3 + k] * pele[k]) / base0[k], 0, 255));
