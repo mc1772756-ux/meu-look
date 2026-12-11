@@ -2,7 +2,7 @@
 // Só web por enquanto; no celular nativo o app usa o desenhador Skia (Corpo3D).
 import {
   ACESFilmicToneMapping, BufferAttribute, BufferGeometry, Color, DirectionalLight, Mesh, MeshPhysicalMaterial,
-  OrthographicCamera, PMREMGenerator, Scene, SRGBColorSpace, WebGLRenderer,
+  OrthographicCamera, PCFSoftShadowMap, PMREMGenerator, Scene, SRGBColorSpace, WebGLRenderer,
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { Malha } from './corpo';
@@ -31,7 +31,18 @@ export function criarCena(canvas: HTMLCanvasElement, w: number, h: number): Cena
   cena.environment = amb.texture;
   cena.environmentIntensity = 0.3;
   const luz = (cor: number, forca: number, x: number, y: number, z: number) => { const l = new DirectionalLight(cor, forca); l.position.set(x, y, z); cena.add(l); return l; };
-  luz(0xfff0e4, 1.7, -0.35, 0.45, 0.82); // principal, quente
+  const sol = luz(0xfff0e4, 1.7, -0.35, 0.45, 0.82); // principal, quente
+  sol.position.multiplyScalar(1500);
+  sol.target.position.set(0, 450, 0);
+  cena.add(sol.target);
+  sol.castShadow = true;
+  sol.shadow.mapSize.set(2048, 2048);
+  Object.assign(sol.shadow.camera, { left: -900, right: 900, top: 900, bottom: -900, near: 100, far: 4000 });
+  sol.shadow.bias = -0.0004;
+  sol.shadow.normalBias = 1.2;
+  sol.shadow.radius = 4;
+  r.shadowMap.enabled = true;
+  r.shadowMap.type = PCFSoftShadowMap;
   luz(0xcfe0ff, 0.3, 0.7, -0.1, 0.5); // preenchimento frio
   luz(0xffe8e0, 0.8, 0.5, 0.5, -0.9); // contraluz: contorno suave
   const mat = new MeshPhysicalMaterial({
@@ -41,11 +52,40 @@ export function criarCena(canvas: HTMLCanvasElement, w: number, h: number): Cena
   // pele: luz "embrulhada" e sombra avermelhada (espalhamento sob a pele, aproximado)
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aMat;\nvarying float vMat;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat;');
+      .replace('#include <common>', '#include <common>\nattribute float aMat;\nvarying float vMat;\nvarying vec3 vObj;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat;\nvObj = position;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vMat;')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vMat > 1.5 ? 0.88 : (vMat > 0.5 ? 0.5 : roughnessFactor);')
+      .replace('#include <common>', `#include <common>
+varying float vMat;
+varying vec3 vObj;
+float h31(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vn(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z);
+}`)
+      // cor: variação suave da pele (rubor, manchas leves) e fios no cabelo
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      if (vMat < 0.5) {
+        float lo = vn(vObj * 0.12), fino = vn(vObj * 2.4);
+        diffuseColor.rgb *= 0.95 + 0.1 * lo + 0.04 * fino;
+        diffuseColor.r *= 1.0 + 0.05 * (vn(vObj * 0.3 + 7.0) - 0.5);
+      } else if (vMat < 1.5) {
+        float fio = vn(vec3(vObj.x * 9.0, vObj.y * 0.5, vObj.z * 9.0));
+        diffuseColor.rgb *= 0.72 + 0.55 * fio;
+      }`)
+      // pele: poros e relevo mínimo por bump procedural
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      if (vMat < 0.5) {
+        float hh = vn(vObj * 5.5) * 0.6 + vn(vObj * 13.0) * 0.4;
+        vec2 dH = vec2(dFdx(hh), dFdy(hh)) * 0.018;
+        vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition);
+        vec3 R1 = cross(sY, normal), R2 = cross(normal, sX);
+        float det = dot(sX, R1);
+        vec3 gr = sign(det) * (dH.x * R1 + dH.y * R2);
+        normal = normalize(abs(det) * normal - gr);
+      }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vMat > 2.5 ? 0.08 : (vMat > 1.5 ? 0.88 : (vMat > 0.5 ? 0.42 : roughnessFactor));')
       .replace(
         '#include <opaque_fragment>',
         `float sss = clamp(1.0 - dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0);
@@ -55,6 +95,8 @@ export function criarCena(canvas: HTMLCanvasElement, w: number, h: number): Cena
   };
   const mesh = new Mesh(new BufferGeometry(), mat);
   mesh.frustumCulled = false;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
   cena.add(mesh);
   const cam = new OrthographicCamera(-w / 2, w / 2, 0, -h, -5000, 5000);
   cam.position.set(0, 0, 1000);

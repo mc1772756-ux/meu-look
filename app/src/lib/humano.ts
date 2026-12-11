@@ -187,7 +187,7 @@ export function gerarMalhaHumana(c: Corpo, op: OpcoesHumano = {}): Malha {
   const peso = new Float32Array(nv).fill(1);
   for (let i = 0; i < nv; i++) {
     const pa = m.parte[i], y = out[i * 3 + 1];
-    if (pa === 1 || pa === 2) { const q = E.pernas[pa - 1].quadril; peso[i] = lim((q[1] + 4 - y) / 10, 0, 1); }
+    if (pa === 1 || pa === 2) { const q = E.pernas[pa - 1].quadril; peso[i] = lim((q[1] + 8 - y) / 18, 0, 1); }
     else if (pa === 3 || pa === 4) {
       const o = E.bracos[pa - 3]!.ombro, d = Math.hypot(out[i * 3] - o[0], y - o[1], out[i * 3 + 2] - o[2]);
       peso[i] = lim((d - 1) / 6, 0, 1);
@@ -232,17 +232,20 @@ export function gerarMalhaHumana(c: Corpo, op: OpcoesHumano = {}): Malha {
   type Casca = { campo: (i: number) => number; grosso: (i: number) => number; cor: number[]; mat: number };
   const cascas: Casca[] = [];
   const zr = (i: number) => (out[i * 3 + 2] - zc) / Math.max(1, profF);
-  const yTemplo = eyeY + 0.3 * (topo - eyeY), yFrente = eyeY + 0.62 * (topo - eyeY), yTras = yNeck - 8;
+  const yTemplo = eyeY + 0.3 * (topo - eyeY), yFrente = eyeY + 0.56 * (topo - eyeY), yTras = yNeck - 8;
   cascas.push({
     campo: (i) => {
       if (i >= HUMANO_META.nCorpo || m.parte[i] !== 0) return -1;
       const y = out[i * 3 + 1], r = zr(i), x = Math.abs(out[i * 3]);
       if (y < yNeck - 9) return -1;
-      const lim0 = r > 0.35 ? yFrente : r < -0.15 ? yTras : yFrente + ((0.35 - r) / 0.5) * (yTras - yFrente);
+      // linha do cabelo em função do ângulo em volta da cabeça: testa alta, têmporas acima da orelha, nuca baixa
+      const ang = Math.abs(Math.atan2(out[i * 3], out[i * 3 + 2] - zc)); // 0 = frente, π = atrás
+      const sm = (e0: number, e1: number, v: number) => { const t = Math.min(1, Math.max(0, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+      const lim0 = ang < Math.PI * 0.5
+        ? yFrente + (yTemplo - yFrente) * sm(0.15 * Math.PI, 0.5 * Math.PI, ang)
+        : yTemplo + (yTras - yTemplo) * sm(0.7 * Math.PI, 0.92 * Math.PI, ang);
       let f = y - lim0;
-      if (x > 3.8 && y < yTemplo) f = Math.min(f, (-0.85 - r) * 10); // laterais: abaixo das têmporas, só bem atrás da orelha
       if (y < eyeY - 0.5 * D) f = Math.min(f, 3.8 - x, (-0.7 - r) * 10); // nuca: só atrás e estreito
-      if (r > -0.15 && x > xw * 0.8 && y < yTemplo) f = Math.min(f, xw * 0.8 - x); // orelhas livres
       return f;
     },
     grosso: (i) => (out[i * 3 + 1] > yNeck + 4 ? 0.7 : 1.4), cor: cabelo, mat: 1,
@@ -260,7 +263,7 @@ export function gerarMalhaHumana(c: Corpo, op: OpcoesHumano = {}): Malha {
     });
     cascas.push({ campo: (i) => (i < HUMANO_META.nCorpo && m.parte[i] === 0 ? Math.min(out[i * 3 + 1] - Hh * 0.675, Hh * 0.745 - out[i * 3 + 1]) : -1), grosso: () => 0.6, cor: intima, mat: 2 });
   }
-  const sai: Saida = { pos: Array.from(out), tris: Array.from(m.tris), parte: Array.from(m.parte), cor: Array.from(cor), peso: Array.from(peso), mat: new Array(nv).fill(0) };
+  const sai: Saida = { pos: Array.from(out), tris: Array.from(m.tris), parte: Array.from(m.parte), cor: Array.from(cor), peso: Array.from(peso), mat: Array.from({ length: nv }, (_, i) => (i >= HUMANO_META.nCorpo ? 3 : 0)) };
   for (const cs of cascas) cascar(mal, normais, cs.campo, cs.grosso, () => cs.cor, sai, cs.mat);
   return { pos: new Float32Array(sai.pos), tris: Uint32Array.from(sai.tris), parte: Uint8Array.from(sai.parte), esqueleto: E, cor: Uint8Array.from(sai.cor), peso: Float32Array.from(sai.peso), mat: Uint8Array.from(sai.mat) };
 }
