@@ -35,6 +35,13 @@ async function ler<T>(chave: string): Promise<T[]> {
     return [];
   }
 }
+/** Fila: uma escrita por vez, para duas telas não se atropelarem (ler → alterar → gravar) e perderem dados. */
+let fila: Promise<unknown> = Promise.resolve();
+function exclusivo<T>(fn: () => Promise<T>): Promise<T> {
+  const r = fila.then(fn, fn);
+  fila = r.catch(() => undefined);
+  return r;
+}
 const gravar = (chave: string, v: unknown) => AsyncStorage.setItem(chave, JSON.stringify(v));
 
 async function lerObjeto<T>(chave: string): Promise<T | null> {
@@ -75,16 +82,19 @@ export async function listarPecas(): Promise<Peca[]> {
     return { ...p, categoria: grupo, tipo };
   });
 }
-export async function adicionarPeca(p: Omit<Peca, 'id' | 'criadaEm'>): Promise<Peca> {
+export const adicionarPeca = (p: Omit<Peca, 'id' | 'criadaEm'>): Promise<Peca> => exclusivo(() => adicionarPecaInt(p));
+async function adicionarPecaInt(p: Omit<Peca, 'id' | 'criadaEm'>): Promise<Peca> {
   const nova: Peca = { ...p, id: novoId('p'), criadaEm: Date.now() };
   await gravar(CHAVES.pecas, [...(await listarPecas()), nova]);
   return nova;
 }
-export async function atualizarPeca(id: string, m: Partial<Omit<Peca, 'id' | 'uri' | 'criadaEm' | 'w' | 'h'>>): Promise<void> {
+export const atualizarPeca = (id: string, m: Partial<Omit<Peca, 'id' | 'uri' | 'criadaEm' | 'w' | 'h'>>): Promise<void> => exclusivo(() => atualizarPecaInt(id, m));
+async function atualizarPecaInt(id: string, m: Partial<Omit<Peca, 'id' | 'uri' | 'criadaEm' | 'w' | 'h'>>): Promise<void> {
   const todas = await listarPecas();
   await gravar(CHAVES.pecas, todas.map((p) => (p.id === id ? { ...p, ...m } : p)));
 }
-export async function apagarPeca(id: string): Promise<void> {
+export const apagarPeca = (id: string): Promise<void> => exclusivo(() => apagarPecaInt(id));
+async function apagarPecaInt(id: string): Promise<void> {
   const todas = await listarPecas();
   const alvo = todas.find((p) => p.id === id);
   await gravar(CHAVES.pecas, todas.filter((p) => p.id !== id));
@@ -105,13 +115,15 @@ export async function apagarPeca(id: string): Promise<void> {
 
 // Fotos da usuária
 export const listarFotos = () => ler<FotoUsuaria>(CHAVES.fotos);
-export async function adicionarFoto(f: Omit<FotoUsuaria, 'id' | 'criadaEm'>): Promise<FotoUsuaria> {
+export const adicionarFoto = (f: Omit<FotoUsuaria, 'id' | 'criadaEm'>): Promise<FotoUsuaria> => exclusivo(() => adicionarFotoInt(f));
+async function adicionarFotoInt(f: Omit<FotoUsuaria, 'id' | 'criadaEm'>): Promise<FotoUsuaria> {
   const nova: FotoUsuaria = { ...f, id: novoId('f'), criadaEm: Date.now() };
   await gravar(CHAVES.fotos, [...(await listarFotos()), nova]);
   await AsyncStorage.setItem(CHAVES.fotoAtual, nova.id);
   return nova;
 }
-export async function apagarFoto(id: string): Promise<void> {
+export const apagarFoto = (id: string): Promise<void> => exclusivo(() => apagarFotoInt(id));
+async function apagarFotoInt(id: string): Promise<void> {
   const todas = await listarFotos();
   const alvo = todas.find((f) => f.id === id);
   await gravar(CHAVES.fotos, todas.filter((f) => f.id !== id));
@@ -126,14 +138,16 @@ export const escolherFoto = (id: string) => AsyncStorage.setItem(CHAVES.fotoAtua
 
 // Looks (imagem composta salva: continua abrindo mesmo se a peça for apagada)
 export const listarLooks = () => ler<Look>(CHAVES.looks);
-export async function adicionarLook(l: Omit<Look, 'id' | 'criadoEm'>): Promise<Look> {
+export const adicionarLook = (l: Omit<Look, 'id' | 'criadoEm'>): Promise<Look> => exclusivo(() => adicionarLookInt(l));
+async function adicionarLookInt(l: Omit<Look, 'id' | 'criadoEm'>): Promise<Look> {
   const novo: Look = { ...l, id: novoId('l'), criadoEm: Date.now() };
   await gravar(CHAVES.looks, [novo, ...(await listarLooks())]);
   // provou e salvou: sinal fraco de que gostou
-  await registrarGosto({ pecas: novo.pecas, nota: 0, salvo: true });
+  await registrarGostoInt({ pecas: novo.pecas, nota: 0, salvo: true });
   return novo;
 }
-export async function apagarLook(id: string): Promise<void> {
+export const apagarLook = (id: string): Promise<void> => exclusivo(() => apagarLookInt(id));
+async function apagarLookInt(id: string): Promise<void> {
   const todos = await listarLooks();
   const alvo = todos.find((l) => l.id === id);
   await gravar(CHAVES.looks, todos.filter((l) => l.id !== id));
@@ -149,25 +163,28 @@ export type Combinacao = {
   foto?: { uri: string; w: number; h: number };
 };
 export const listarCombinacoes = () => ler<Combinacao>(CHAVES.combinacoes);
-export async function adicionarCombinacao(c: Omit<Combinacao, 'id' | 'criadaEm'>): Promise<Combinacao> {
+export const adicionarCombinacao = (c: Omit<Combinacao, 'id' | 'criadaEm'>): Promise<Combinacao> => exclusivo(() => adicionarCombinacaoInt(c));
+async function adicionarCombinacaoInt(c: Omit<Combinacao, 'id' | 'criadaEm'>): Promise<Combinacao> {
   const nova: Combinacao = { ...c, id: novoId('m'), criadaEm: Date.now() };
   await gravar(CHAVES.combinacoes, [nova, ...(await listarCombinacoes())]);
-  await registrarGosto({ pecas: nova.pecas, nota: nova.nota ?? 0, salvo: true, ocasiao: nova.ocasiao, combinacao: nova.id, foto: !!nova.foto });
+  await registrarGostoInt({ pecas: nova.pecas, nota: nova.nota ?? 0, salvo: true, ocasiao: nova.ocasiao, combinacao: nova.id, foto: !!nova.foto });
   return nova;
 }
 /** Atualiza uma combinação e o que o app aprende com ela (nota e foto). */
 /** Devolve false se a combinação não existe mais (foi apagada em outra tela). */
-export async function atualizarCombinacao(id: string, m: Partial<Pick<Combinacao, 'pecas' | 'nota' | 'foto' | 'ocasiao' | 'estilo'>>): Promise<boolean> {
+export const atualizarCombinacao = (id: string, m: Partial<Pick<Combinacao, 'pecas' | 'nota' | 'foto' | 'ocasiao' | 'estilo'>>): Promise<boolean> => exclusivo(() => atualizarCombinacaoInt(id, m));
+async function atualizarCombinacaoInt(id: string, m: Partial<Pick<Combinacao, 'pecas' | 'nota' | 'foto' | 'ocasiao' | 'estilo'>>): Promise<boolean> {
   const todas = await listarCombinacoes();
   const alvo = todas.find((c) => c.id === id);
   if (!alvo) return false;
   const nova = { ...alvo, ...m };
   await gravar(CHAVES.combinacoes, todas.map((c) => (c.id === id ? nova : c)));
   if (alvo.foto && alvo.foto.uri !== nova.foto?.uri) await apagarImagem(alvo.foto.uri);
-  await registrarGosto({ pecas: nova.pecas, nota: nova.nota ?? 0, salvo: true, ocasiao: nova.ocasiao, combinacao: id, foto: !!nova.foto });
+  await registrarGostoInt({ pecas: nova.pecas, nota: nova.nota ?? 0, salvo: true, ocasiao: nova.ocasiao, combinacao: id, foto: !!nova.foto });
   return true;
 }
-export async function apagarCombinacao(id: string): Promise<void> {
+export const apagarCombinacao = (id: string): Promise<void> => exclusivo(() => apagarCombinacaoInt(id));
+async function apagarCombinacaoInt(id: string): Promise<void> {
   const todas = await listarCombinacoes();
   const alvo = todas.find((c) => c.id === id);
   await gravar(CHAVES.combinacoes, todas.filter((c) => c.id !== id));
@@ -181,7 +198,8 @@ export async function apagarCombinacao(id: string): Promise<void> {
 const MAX_REGISTROS = 500;
 export const listarRegistros = () => ler<Registro>(CHAVES.gosto);
 /** Grava uma avaliação; se for de uma combinação salva, substitui a anterior dela. */
-export async function registrarGosto(r: Omit<Registro, 'id' | 'criadoEm'>): Promise<void> {
+export const registrarGosto = (r: Omit<Registro, 'id' | 'criadoEm'>): Promise<void> => exclusivo(() => registrarGostoInt(r));
+async function registrarGostoInt(r: Omit<Registro, 'id' | 'criadoEm'>): Promise<void> {
   const mesmoLook = (x: Registro) => x.pecas.length === r.pecas.length && x.pecas.every((i) => r.pecas.includes(i));
   // ao salvar um look já avaliado na sugestão, a avaliação passa a ser a da combinação (não conta duas vezes)
   // avaliar de novo o mesmo look (ou provar de novo) substitui o registro anterior
@@ -195,12 +213,14 @@ export async function registrarGosto(r: Omit<Registro, 'id' | 'criadoEm'>): Prom
 // Calendário: o que vestiu em cada dia
 const MAX_USOS = 2000;
 export const listarUsos = () => ler<Uso>(CHAVES.usos);
-export async function registrarUso(u: Omit<Uso, 'id'>): Promise<Uso> {
+export const registrarUso = (u: Omit<Uso, 'id'>): Promise<Uso> => exclusivo(() => registrarUsoInt(u));
+async function registrarUsoInt(u: Omit<Uso, 'id'>): Promise<Uso> {
   const novo: Uso = { ...u, id: novoId('u') };
   await gravar(CHAVES.usos, [...(await listarUsos()), novo].slice(-MAX_USOS));
   return novo;
 }
-export async function apagarUso(id: string): Promise<void> {
+export const apagarUso = (id: string): Promise<void> => exclusivo(() => apagarUsoInt(id));
+async function apagarUsoInt(id: string): Promise<void> {
   await gravar(CHAVES.usos, (await listarUsos()).filter((u) => u.id !== id));
 }
 

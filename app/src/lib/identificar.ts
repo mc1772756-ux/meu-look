@@ -93,10 +93,20 @@ function partes(k: Mascara): number[] {
   return r.sort((a, b) => b - a);
 }
 
-/** Cores da paleta do app mais presentes na peça (até duas) ou "Estampado". */
+function lab(r: number, g: number, b: number): [number, number, number] {
+  const f = (c: number) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const R = f(r), G = f(g), B = f(b);
+  const t = (v: number) => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116);
+  const x = t((0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047), y = t(0.2126 * R + 0.7152 * G + 0.0722 * B), z = t((0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+let paletaLab: { nome: string; l: number; a: number; b: number }[] | null = null;
+
+/** Cores da paleta do app mais presentes na peça (até duas) ou "Estampado". Compara no espaço Lab (mais próximo do olho). */
 export function coresDaPeca(px: ArrayLike<number>, w: number, h: number): string[] {
-  const lisas = CORES.filter((c) => c.hex !== 'estampa').map((c) => ({
-    nome: c.nome, r: parseInt(c.hex.slice(1, 3), 16), g: parseInt(c.hex.slice(3, 5), 16), b: parseInt(c.hex.slice(5, 7), 16),
+  const lisas = (paletaLab ??= CORES.filter((c) => c.hex !== 'estampa').map((c) => {
+    const [l, a, b] = lab(parseInt(c.hex.slice(1, 3), 16), parseInt(c.hex.slice(3, 5), 16), parseInt(c.hex.slice(5, 7), 16));
+    return { nome: c.nome, l, a, b };
   }));
   const conta = new Map<string, number>();
   let total = 0;
@@ -104,10 +114,10 @@ export function coresDaPeca(px: ArrayLike<number>, w: number, h: number): string
   for (let y = 0; y < h; y += passo) for (let x = 0; x < w; x += passo) {
     const i = (y * w + x) * 4;
     if (px[i + 3] <= 127) continue;
+    const [L, A, B] = lab(px[i], px[i + 1], px[i + 2]);
     let melhor = lisas[0].nome, d = Infinity;
     for (const c of lisas) {
-      const dr = px[i] - c.r, dg = px[i + 1] - c.g, db = px[i + 2] - c.b;
-      const dd = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+      const dd = (L - c.l) ** 2 + (A - c.a) ** 2 + (B - c.b) ** 2;
       if (dd < d) { d = dd; melhor = c.nome; }
     }
     conta.set(melhor, (conta.get(melhor) ?? 0) + 1); total++;
