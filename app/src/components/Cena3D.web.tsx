@@ -15,6 +15,9 @@ export function Cena3D(p: PropsCena) {
     return () => { cena.current?.fim(); cena.current = null; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // contexto perdido: o canvas sai da tela, então libera a cena aqui
+  useEffect(() => { if (falhou) { cena.current?.fim(); cena.current = null; } }, [falhou]);
+
   useEffect(() => { cena.current?.tamanho(largura, altura); }, [largura, altura]);
   useEffect(() => { cena.current?.malha(malha); }, [malha]);
   useEffect(() => {

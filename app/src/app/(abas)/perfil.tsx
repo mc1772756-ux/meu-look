@@ -145,7 +145,7 @@ export default function PerfilTela() {
         <Secao>Aparência do avatar</Secao>
         {([['Tom de pele', TONS_PELE, tom, setTom], ['Cabelo', CORES_CABELO, corCab, setCorCab]] as const).map(([titulo, lista, sel, set]) => (
           <View key={titulo} style={{ gap: 6 }}>
-            <Text style={s.legenda}>{titulo}{sel !== undefined ? `: ${lista[sel].nome}` : ''}</Text>
+            <Text style={s.legenda}>{titulo}{lista[sel as number] ? `: ${lista[sel as number].nome}` : ''}</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
               {lista.map((o, i) => (
                 <Pressable key={o.nome} accessibilityRole="radio" accessibilityLabel={o.nome} accessibilityState={{ selected: sel === i }}
