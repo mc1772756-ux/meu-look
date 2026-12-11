@@ -101,8 +101,13 @@ export default function SugerirLooks() {
             <Botao tipo="texto" icone="check" titulo={usadosHoje.has(chave) ? 'Registrado no calendário de hoje' : 'Vou usar hoje: registrar no calendário'}
               desativado={usadosHoje.has(chave)} testID={`usar-hoje-${i}`}
               onPress={async () => {
+                if (usadosHoje.has(chave)) return;
                 setUsadosHoje((x) => new Set(x).add(chave)); // marca já, para o toque duplo não registrar duas vezes
-                await registrarUso({ dia: diaISO(), pecas: ordem.map((p) => p.id), combinacao: salvos[chave] });
+                try { await registrarUso({ dia: diaISO(), pecas: ordem.map((p) => p.id), combinacao: salvos[chave] }); }
+                catch (e) {
+                  setUsadosHoje((x) => { const n = new Set(x); n.delete(chave); return n; });
+                  setErro((e as Error).message);
+                }
               }} />
             <Botao tipo="texto" icone="camera" titulo={comFoto.has(chave) ? 'Foto guardada: vou sugerir mais looks assim' : 'Usei este look: adicionar foto'}
               desativado={comFoto.has(chave)} testID={`foto-sugestao-${i}`}

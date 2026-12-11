@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Image, ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { lerPerfil, listarPecas, listarUsos, registrarUso, type Peca } from '../../lib/armazenamento';
@@ -18,6 +18,7 @@ export default function Paradas() {
   const [prazo, setPrazo] = useState<number>(60);
   const [aberta, setAberta] = useState<string | null>(null);
   const [looks, setLooks] = useState<Peca[][]>([]);
+  const gravando = useRef(false);
   const [usados, setUsados] = useState<Set<string>>(new Set());
 
   const carregar = useCallback(async () => {
@@ -71,9 +72,12 @@ export default function Paradas() {
                   <Text style={s.legenda}>{ps.map((x) => (x.nome || x.tipo || x.categoria).toLowerCase()).join(' · ')}</Text>
                   <Botao tipo={usados.has(chave) ? 'texto' : 'primario'} icone="check" titulo={usados.has(chave) ? 'Registrado hoje' : 'Usar hoje'} desativado={usados.has(chave)} testID={`usar-${i}`}
                     onPress={async () => {
+                      if (gravando.current) return;
+                      gravando.current = true;
                       setUsados((x) => new Set(x).add(chave));
-                      await registrarUso({ dia: diaISO(), pecas: ps.map((x) => x.id) });
-                      carregar();
+                      try { await registrarUso({ dia: diaISO(), pecas: ps.map((x) => x.id) }); carregar(); }
+                      catch { setUsados((x) => { const n = new Set(x); n.delete(chave); return n; }); }
+                      finally { gravando.current = false; }
                     }} />
                 </View>
               </View>

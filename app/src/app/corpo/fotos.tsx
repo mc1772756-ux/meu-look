@@ -133,15 +133,15 @@ export default function FotosCorpo() {
       for (const p of ORDEM) for (const f of boas(p)) uris.push(await salvarImagem(f.b64, 'jpeg'));
       const perfil = await lerPerfil();
 
-      await salvarCorpo({ criadoEm: Date.now(), alturaCm, fotos: uris, qtdFotos: uris.length, diagonais, dados: corpo });
       // tom de pele pela foto de frente (só a cor média fica guardada); tom escolhido à mão é mantido
       let pele = perfil.pele;
       const f0 = boas('frente')[0];
-      if (!pele || pele.auto) {
+      if (!pele || pele.auto) try {
         const k = segmentarPessoa(f0.bmp.px, f0.bmp.w, f0.bmp.h, f0.tol);
         const hex = f0.sil ? estimarPele(f0.bmp.px, k, f0.sil) : null;
         if (hex) pele = peleDeHex(hex);
-      }
+      } catch { /* sem tom de pele: o resto do avatar segue */ }
+      await salvarCorpo({ criadoEm: Date.now(), alturaCm, fotos: uris, qtdFotos: uris.length, diagonais, dados: corpo });
       const novo = { ...perfil, altura: alturaCm, ...(pesoOk ? { peso: pesoOk } : {}), ...(idadeOk ? { idade: idadeOk } : {}), ...(pele ? { pele } : {}) };
       if (novo.altura !== perfil.altura || novo.peso !== perfil.peso || novo.idade !== perfil.idade || novo.pele !== perfil.pele) await salvarPerfil(novo);
       router.replace('/corpo');

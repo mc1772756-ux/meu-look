@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { apagarUso, listarCombinacoes, listarPecas, listarUsos, registrarUso, type Combinacao, type Peca } from '../../lib/armazenamento';
@@ -18,6 +18,7 @@ export default function Calendario() {
   const [pecas, setPecas] = useState<Peca[]>([]);
   const [combos, setCombos] = useState<Combinacao[]>([]);
   const [modo, setModo] = useState<'nada' | 'combos' | 'pecas'>('nada');
+  const gravando = useRef(false);
   const [escolhidas, setEscolhidas] = useState<Peca[]>([]);
 
   const carregar = useCallback(async () => {
@@ -37,9 +38,12 @@ export default function Calendario() {
 
   const doDia = usos.filter((u) => u.dia === dia);
   async function registrar(ids: string[], combinacao?: string) {
-    if (!ids.length) return;
-    await registrarUso({ dia, pecas: ids, combinacao });
-    setModo('nada'); setEscolhidas([]); carregar();
+    if (!ids.length || gravando.current) return;
+    gravando.current = true;
+    try {
+      await registrarUso({ dia, pecas: ids, combinacao });
+      setModo('nada'); setEscolhidas([]); carregar();
+    } finally { gravando.current = false; }
   }
   const comPecas = combos.filter((c) => c.pecas.some((i) => porId[i]));
   const futuro = dia > hoje;
