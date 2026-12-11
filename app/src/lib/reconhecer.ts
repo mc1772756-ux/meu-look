@@ -172,7 +172,14 @@ function carregar() {
 }
 
 /** Reconhece a peça na foto (pixels RGBA). Lança erro se o motor não carregar. */
-export async function reconhecer(b: Bitmap): Promise<Palpite | null> {
+let vez: Promise<unknown> = Promise.resolve();
+export function reconhecer(b: Bitmap): Promise<Palpite | null> {
+  // o ONNX não aceita duas execuções ao mesmo tempo na mesma sessão: uma foto por vez
+  const r = vez.then(() => rodar(b), () => rodar(b));
+  vez = r.catch(() => undefined);
+  return r;
+}
+async function rodar(b: Bitmap): Promise<Palpite | null> {
   const { ort, s, r } = await carregar();
   const out = await s.run({ pixel_values: new ort.Tensor('float32', preparar(b.px, b.w, b.h), [1, 3, LADO, LADO]) });
   const e = out.image_embeds?.data ?? Object.values(out)[0]?.data;
