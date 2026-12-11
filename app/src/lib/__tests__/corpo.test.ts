@@ -210,3 +210,27 @@ test('poses do avatar: pé no chão, T abre os braços, sentada encurta, tronco 
   // corpo antigo sem esqueleto: devolve a mesma malha
   expect(posar({ pos: mal.pos, tris: mal.tris }, 'em T').pos).toBe(mal.pos);
 });
+
+test('avatar humano: rosto, cabelo, mãos e pés existem, têm cor própria e seguem as poses', () => {
+  const c = montarCorpo(silhuetasCom(pintarBracos), 165);
+  const mal = gerarMalha(c);
+  const nv = mal.pos.length / 3;
+  expect(mal.cor!.length).toBe(nv * 3);
+  const cores = new Set<string>();
+  for (let i = 0; i < nv; i++) cores.add(`${mal.cor![i * 3]},${mal.cor![i * 3 + 1]},${mal.cor![i * 3 + 2]}`);
+  expect(cores.size).toBeGreaterThanOrEqual(5); // pele, cabelo, lábios, olho, branco do olho
+  expect(mal.pos.every(Number.isFinite)).toBe(true);
+  expect(Math.max(...mal.tris)).toBeLessThan(nv);
+  // pés: chegam ao chão e saem à frente da canela; mãos: vértices de braço abaixo do pulso
+  const sentada = posar(mal, 'sentada');
+  let pesZ = -Infinity, maoY = Infinity, armY = Infinity;
+  for (let i = 0; i < nv; i++) {
+    if (mal.parte![i] === 1) pesZ = Math.max(pesZ, mal.pos[i * 3 + 2]);
+    if (mal.parte![i] === 3) maoY = Math.min(maoY, mal.pos[i * 3 + 1]);
+  }
+  for (const b of c.bracos!) armY = Math.min(armY, ...b.map((a) => a.y));
+  expect(pesZ).toBeGreaterThan(10);
+  expect(maoY).toBeLessThan(armY - 5); // dedos passam da ponta do braço
+  expect(Math.min(...Array.from({ length: nv }, (_, i) => sentada.pos[i * 3 + 1]))).toBeCloseTo(0, 5);
+  expect(mal.tris.length / 3).toBeLessThan(24000); // limite para o celular desenhar a cada quadro
+});

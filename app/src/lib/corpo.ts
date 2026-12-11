@@ -328,7 +328,7 @@ function acharBracos(
     }
     const serie: Anel[] = [];
     // prolonga até o ombro
-    for (let y = yOmbro - rAxila; y > yAxila + passo * 0.5; y -= passo) { // topo do braço fica abaixo da linha do ombro
+    for (let y = yOmbro - rAxila * 1.7; y > yAxila + passo * 0.5; y -= passo) { // topo do braço fica abaixo da linha do ombro
       const t = troncoEm(y);
       let cx = c[0] + incl * (y - yAxila);
       if (t) {
@@ -668,14 +668,19 @@ function refinar(serie: { y: number; e: Elipse }[]): { y: number; e: Elipse }[] 
 }
 
 /** Tubos de anéis elípticos (tronco com cabeça, duas pernas e braços), com tampas. Triângulos virados para fora. */
-export function gerarMalha(c: Corpo, lados = 32): Malha {
+export const PELE_BASE = [232, 186, 164];
+const CABELO = [58, 40, 32];
+
+export function gerarMalha(c: Corpo, lados = 28): Malha {
   const pos: number[] = [];
   const tris: number[] = [];
   const parte: number[] = [];
+  const cor: number[] = [];
   let parteAtual = 0;
+  let corAtual: number[] = [...PELE_BASE];
   const anel = (y: number, e: Elipse) => {
     const base = pos.length / 3;
-    for (let k = 0; k < lados; k++) parte.push(parteAtual);
+    for (let k = 0; k < lados; k++) { parte.push(parteAtual); cor.push(...corAtual); }
     for (let k = 0; k < lados; k++) {
       const t = (k / lados) * Math.PI * 2;
       pos.push(e.cx + e.rx * Math.cos(t), y, e.cz + e.rz * Math.sin(t));
@@ -694,9 +699,9 @@ export function gerarMalha(c: Corpo, lados = 32): Malha {
   const tampa = (b0: number, y: number, e: Elipse, dy: number) => {
     // anel copiado: a tampa não entorta as normais da lateral (senão aparece uma faixa clara na borda)
     const b = pos.length / 3;
-    for (let k = 0; k < lados; k++) { pos.push(pos[(b0 + k) * 3], pos[(b0 + k) * 3 + 1], pos[(b0 + k) * 3 + 2]); parte.push(parteAtual); }
+    for (let k = 0; k < lados; k++) { pos.push(pos[(b0 + k) * 3], pos[(b0 + k) * 3 + 1], pos[(b0 + k) * 3 + 2]); parte.push(parteAtual); cor.push(...corAtual); }
     const centro = pos.length / 3;
-    pos.push(e.cx, y + dy, e.cz); parte.push(parteAtual);
+    pos.push(e.cx, y + dy, e.cz); parte.push(parteAtual); cor.push(...corAtual);
     for (let k = 0; k < lados; k++) tri(b + k, b + ((k + 1) % lados), centro, [e.cx, y - dy, e.cz]);
   };
   /** Ponta arredondada: anéis que encolhem como um quarto de círculo (sem bico nem quina). */
@@ -767,9 +772,77 @@ export function gerarMalha(c: Corpo, lados = 32): Malha {
       cotovelo: [o.e[0].cx + lado * Math.sin(ang) * comp * k, o.y - Math.cos(ang) * comp * k, o.e[0].cz],
     };
     parteAtual = lado < 0 ? 3 : 4;
-    tubo(b.map((a) => ({ y: a.y, e: a.e[0] })), { domo: o.e[0].rx * 0.7 }, { domo: 1.5 }); // ombro e mão arredondados
+    tubo(b.map((a) => ({ y: a.y, e: a.e[0] })), { domo: o.e[0].rx * 0.5 }, { domo: 1.5 }); // ombro e mão arredondados
   }
-  return { pos: new Float32Array(pos), tris: new Uint32Array(tris), parte: new Uint8Array(parte), esqueleto };
+
+  // ---- detalhes humanos: cabelo, rosto, mãos e pés (elipsoides pequenos, poucos triângulos)
+  const sc = A / 165;
+  const elips = (cx: number, cy: number, cz: number, rx: number, ry: number, rz: number, p: number, col: number[], rot = 0, nlat = 7, nlon = 10) => {
+    const cs = Math.cos(rot), sn = Math.sin(rot), b0 = pos.length / 3;
+    const pt = (dx: number, dy: number, dz: number) => { pos.push(cx + dx * cs - dy * sn, cy + dx * sn + dy * cs, cz + dz); parte.push(p); cor.push(...col); };
+    pt(0, ry, 0);
+    for (let i = 1; i < nlat; i++) { const th = (i / nlat) * Math.PI; for (let k = 0; k < nlon; k++) { const ph = (k / nlon) * Math.PI * 2; pt(rx * Math.sin(th) * Math.cos(ph), ry * Math.cos(th), rz * Math.sin(th) * Math.sin(ph)); } }
+    pt(0, -ry, 0);
+    const sul = pos.length / 3 - 1 - b0, dentro = [cx, cy, cz];
+    for (let k = 0; k < nlon; k++) tri(b0, b0 + 1 + k, b0 + 1 + ((k + 1) % nlon), dentro);
+    for (let i = 0; i + 1 < nlat - 1; i++) for (let k = 0; k < nlon; k++) {
+      const a = b0 + 1 + i * nlon + k, b = b0 + 1 + i * nlon + ((k + 1) % nlon), d = a + nlon, e2 = b + nlon;
+      tri(a, b, d, dentro); tri(b, e2, d, dentro);
+    }
+    for (let k = 0; k < nlon; k++) tri(b0 + sul, b0 + sul - nlon + ((k + 1) % nlon), b0 + sul - nlon + k, dentro);
+  };
+  const cabeca = tronco.filter((a) => a.y > A * 0.86);
+  if (cabeca.length > 4) {
+    const topo = Math.max(...cabeca.map((a) => a.y));
+    const emH = (y: number) => cabeca.reduce((m, a) => (Math.abs(a.y - y) < Math.abs(m.y - y) ? a : m)).e;
+    const zf = (y: number) => emH(y).cz + emH(y).rz; // frente do rosto
+    const yE = topo - A * 0.056;
+    // olhos, sobrancelhas, nariz e boca
+    for (const sx of [-1, 1]) {
+      elips(emH(yE).cx + sx * 3 * sc, yE, zf(yE) - 0.1 * sc, 1.05 * sc, 0.55 * sc, 0.5 * sc, 0, [250, 248, 244], 0, 5, 8);
+      elips(emH(yE).cx + sx * 3 * sc, yE, zf(yE) + 0.2 * sc, 0.5 * sc, 0.5 * sc, 0.3 * sc, 0, [48, 32, 26], 0, 5, 8);
+      elips(emH(yE).cx + sx * 3.1 * sc, yE + 1.9 * sc, zf(yE) - 0.2 * sc, 1.7 * sc, 0.3 * sc, 0.4 * sc, 0, CABELO, sx * -0.12, 5, 8);
+    }
+    const yN = topo - A * 0.083;
+    elips(emH(yN).cx, yN, zf(yN) + 0.3 * sc, 1.05 * sc, 1.8 * sc, 1.7 * sc, 0, [...PELE_BASE].map((v) => v * 0.97), 0, 6, 8);
+    const yL = topo - A * 0.104;
+    elips(emH(yL).cx, yL, zf(yL) - 0.1 * sc, 2.1 * sc, 0.55 * sc, 0.8 * sc, 0, [178, 86, 100], 0, 5, 10);
+    // cabelo: calota na cabeça e mechas para trás/ao lado da nuca; a testa e o rosto ficam livres
+    const yQ = topo - A * 0.125, linha = topo - A * 0.045, base = yQ - 3 * sc;
+    const aneisCab: { y: number; e: Elipse }[] = [];
+    const ys = [topo + 0.7, topo + 0.1, topo - 0.8, topo - 1.9, topo - 3.4, ...Array.from({ length: 10 }, (_, k) => topo - 3.4 - ((topo - 3.4 - base) * (k + 1)) / 10)];
+    ys.forEach((y, i) => {
+      const e = emH(Math.min(y, topo - 0.3));
+      const f = Math.min(1, Math.max(0, (linha - y) / (A * 0.02))); // 0 = cobre tudo, 1 = só atrás
+      const cobre = { cx: e.cx, cz: e.cz, rx: e.rx + 1.0, rz: e.rz + 1.0 };
+      const atras = { cx: e.cx, cz: e.cz - e.rz * 0.45 - 0.3, rx: e.rx + 1.0, rz: e.rz * 0.55 + 1.2 };
+      const q = (k: 'cx' | 'cz' | 'rx' | 'rz') => cobre[k] + (atras[k] - cobre[k]) * f;
+      const r = i === 0 ? 0.35 : i === 1 ? 0.75 : 1;
+      aneisCab.push({ y, e: { cx: q('cx'), cz: q('cz'), rx: q('rx') * r, rz: q('rz') * r } });
+    });
+    parteAtual = 0; corAtual = CABELO;
+    tubo(aneisCab, { tampa: 0.3 }, { tampa: 0.3 });
+    corAtual = [...PELE_BASE];
+  }
+  // pés (um elipsoide para o pé e outro para os dedos) e mãos (palma, 4 dedos e polegar)
+  const baixo = c.aneis.filter((a) => a.e.length === 2).sort((a, b) => a.y - b.y)[0];
+  if (baixo) for (const j of [0, 1]) {
+    const e = baixo.e[j];
+    elips(e.cx, 3.2 * sc, e.cz + 7.2 * sc, 4.1 * sc, 3.2 * sc, 12.2 * sc, 1 + j, PELE_BASE, 0, 7, 12);
+    elips(e.cx, 2.0 * sc, e.cz + 16 * sc, 3.6 * sc, 2.0 * sc, 4.4 * sc, 1 + j, PELE_BASE, 0, 6, 10);
+  }
+  for (const b of c.bracos ?? []) {
+    if (b.length < 2) continue;
+    const f = b[b.length - 1], lado = b[0].e[0].cx < 0 ? -1 : 1;
+    const th = lado * Math.atan2(Math.abs(f.e[0].cx - b[0].e[0].cx), b[0].y - f.y), co = Math.cos(th), sn = Math.sin(th);
+    const p = lado < 0 ? 3 : 4;
+    const mao = (lx: number, ly: number, lz: number, rx: number, ry: number, rz: number) =>
+      elips(f.e[0].cx + lx * co - ly * sn, f.y + lx * sn + ly * co, f.e[0].cz + lz, rx, ry, rz, p, PELE_BASE, th, 6, 8);
+    mao(0, -4.2 * sc, 0, 1.4 * sc, 4.6 * sc, 3.5 * sc); // palma (fina em x, larga em z)
+    [[-2.4, 3.3], [-0.8, 3.8], [0.8, 3.5], [2.4, 2.8]].forEach(([z, len]) => mao(0, -(8.2 + len) * sc, z * sc, 0.65 * sc, len * sc, 0.62 * sc));
+    mao(0.3 * sc, -5.4 * sc, 4.1 * sc, 0.8 * sc, 2.7 * sc, 0.75 * sc); // polegar, para a frente
+  }
+  return { pos: new Float32Array(pos), tris: new Uint32Array(tris), parte: new Uint8Array(parte), esqueleto, cor: new Uint8Array(cor) };
 }
 
 // ---------------------------------------------------------------- poses

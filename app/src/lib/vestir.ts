@@ -221,7 +221,7 @@ function acessorio(p: PecaVestir, c: Corpo, base: Malha): Tri | null {
     // copa: acompanha a cabeça (anéis reais dela) com 0,9 cm de folga e fecha no topo
     const cup = [topo + 0.9, topo - 0.5, ...[1, 2, 3, 4].map((k) => topo - 0.5 - ((topo - 0.5 - y0) * k) / 4)].map((y, i) => {
       const e = em(Math.min(y, topo - 0.4));
-      return { y, cx: e.cx, cz: e.cz, rx: i === 0 ? e.rx * 0.45 : e.rx + 0.9, rz: i === 0 ? e.rz * 0.45 : e.rz + 0.9 };
+      return { y, cx: e.cx, cz: e.cz, rx: i === 0 ? e.rx * 0.45 : e.rx + 1.7, rz: i === 0 ? e.rz * 0.45 : e.rz + 1.7 };
     });
     tuboAcc(t, cup, 0);
     tuboAcc(t, [{ y: y0 + 0.2, cx: h.cx, cz: h.cz + 1.5, rx: h.rx * 1.9, rz: h.rz * 1.9 }, { y: y0 - 0.5, cx: h.cx, cz: h.cz + 1.5, rx: h.rx * 1.9, rz: h.rz * 1.9 }], 0);
@@ -265,7 +265,7 @@ export function vestir(base: Malha, corpo: Corpo, pecas: PecaVestir[]): Vestido 
   const tris: number[] = Array.from(base.tris);
   const parte: number[] = Array.from(base.parte ?? new Uint8Array(nv));
   const cor: number[] = [];
-  for (let i = 0; i < nv; i++) cor.push(...PELE);
+  for (let i = 0; i < nv; i++) cor.push(...(base.cor ? [base.cor[i * 3], base.cor[i * 3 + 1], base.cor[i * 3 + 2]] : PELE));
   const naoMostradas: PecaVestir[] = [];
   // a gola não passa da base do pescoço desta pessoa (nem todo mundo tem o ombro na mesma altura)
   const pesc = corpo.aneis.filter((a) => a.e.length === 1 && a.y >= A * 0.7 && a.y <= A * 0.93);
