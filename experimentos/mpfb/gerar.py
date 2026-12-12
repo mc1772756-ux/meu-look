@@ -1,0 +1,170 @@
+"""Gera o avatar MPFB2 com altura e medidas (busto, cintura, quadril) e tom de pele.
+Uso: python3 mpfb_gerar.py '{"altura":165,"busto":84,"cintura":78,"quadril":98,"tom":1}' saida_prefixo
+"""
+import sys, json, math, os
+import bpy
+from mathutils import Vector
+bpy.utils.extension_path_user=lambda pkg, path='', create=False: '/home/user/mpfbhome'+(('/'+path) if path else '')
+sys.path.insert(0,'/home/user/makehumancommunity/mpfb2/src')
+import mpfb
+PREFS={'mpfb_shelf_label':'MPFB'}
+mpfb.get_preference=lambda name, default=None: PREFS.get(name, default)
+mpfb.set_preference=lambda *a,**k: None
+mpfb.register()
+from mpfb.services.humanservice import HumanService
+from mpfb.services.targetservice import TargetService
+from mpfb.services.assetservice import AssetService
+from mpfb.entities.objectproperties import HumanObjectProperties
+
+# tons de pele (Fitzpatrick I–VI): cor média alvo, pele base e mistura étnica
+TONS=[
+ ((247,226,201),'young_caucasian_female',(0.05,0.05,0.9)),
+ ((234,201,152),'young_caucasian_female',(0.05,0.1,0.85)),
+ ((213,174,116),'young_caucasian_female',(0.1,0.2,0.7)),
+ ((186,117,80),'young_african_female',(0.45,0.1,0.45)),
+ ((124,78,54),'young_african_female',(0.8,0.05,0.15)),
+ ((46,30,21),'young_african_female',(0.95,0.02,0.03)),
+]
+def hull_perimetro(pts):
+    pts=sorted(set(pts))
+    if len(pts)<3: return 0
+    cr=lambda o,a,b:(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0])
+    lo=[]; 
+    for p in pts:
+        while len(lo)>=2 and cr(lo[-2],lo[-1],p)<=0: lo.pop()
+        lo.append(p)
+    up=[]
+    for p in reversed(pts):
+        while len(up)>=2 and cr(up[-2],up[-1],p)<=0: up.pop()
+        up.append(p)
+    h=lo[:-1]+up[:-1]
+    return sum(math.dist(h[i],h[(i+1)%len(h)]) for i in range(len(h)))
+
+def malha_avaliada(h):
+    dg=bpy.context.evaluated_depsgraph_get(); e=h.evaluated_get(dg); me=e.to_mesh()
+    gi=h.vertex_groups['body'].index
+    v=[h.matrix_world@x.co for x in me.vertices if any(g.group==gi for g in x.groups)]; e.to_mesh_clear(); return v
+
+def medidas(h):
+    v=malha_avaliada(h)
+    # só o corpo (os primeiros vértices da base, sem helpers)
+    v=[p for p in v if p.z>0]
+    zmin=min(p.z for p in v); zmax=max(p.z for p in v)
+    H=zmax-zmin
+    def faixa(a,b,xmax,modo):
+        r=[]
+        n=14
+        for i in range(n+1):
+            z=zmin+H*(a+(b-a)*i/n)
+            pts=[(p.x,p.y) for p in v if abs(p.z-z)<0.006 and abs(p.x)<xmax]
+            # fica só com o grupo central em x (tira os braços, que aparecem como grupos separados)
+            xs=sorted(set(round(q[0],3) for q in pts))
+            if False:
+                esq=dir_=0.0
+                i0=min(range(len(xs)),key=lambda i:abs(xs[i]))
+                a=i0
+                while a>0 and xs[a]-xs[a-1]<0.03: a-=1
+                b=i0
+                while b<len(xs)-1 and xs[b+1]-xs[b]<0.03: b+=1
+                pts=[q for q in pts if xs[a]-0.0005<=q[0]<=xs[b]+0.0005]
+            if len(pts)>8: r.append(hull_perimetro(pts))
+        return (max(r) if modo=='max' else min(r))*100 if r else 0
+    return dict(altura=H*100, busto=faixa(.69,.76,.165,'max'), cintura=faixa(.59,.66,.20,'min'), quadril=faixa(.47,.56,.23,'max'))
+
+PARES={'busto':'measure-bust-circ','cintura':'measure-waist-circ','quadril':'measure-hips-circ'}
+def set_par(h,nome,w):
+    for suf,val in (('decr',max(0,-w)),('incr',max(0,w))):
+        n=f'{nome}-{suf}'
+        if not TargetService.has_target(h,n):
+            TargetService.load_target(h,TargetService.target_full_path(n),weight=0.0,name=n)
+        TargetService.set_target_value(h,n,val)
+    bpy.context.view_layer.update()
+
+def ajustar(h,alvo):
+    w={k:0.0 for k in PARES}
+    for rodada in range(5):
+        for k,nome in PARES.items():
+            if not alvo.get(k): continue
+            lo,hi=-1.0,1.0
+            for _ in range(9):
+                mid=(lo+hi)/2; set_par(h,nome,mid)
+                if medidas(h)[k]<alvo[k]: lo=mid
+                else: hi=mid
+            w[k]=(lo+hi)/2; set_par(h,nome,w[k])
+    return w
+
+def tingir(tom, destino):
+    """Cria a textura da pele no tom desejado (ganho por canal sobre a textura base)."""
+    import numpy as np
+    from PIL import Image
+    rgb,skin,_=TONS[tom]
+    base=AssetService.find_asset_absolute_path(skin+'.mhmat',asset_subdir='skins')
+    pasta=os.path.dirname(base)
+    png=[f for f in os.listdir(pasta) if f.endswith('diffuse.png')][0]
+    im=np.asarray(Image.open(os.path.join(pasta,png)).convert('RGB')).astype(float)
+    flat=im.reshape(-1,3); lum=flat.mean(1); med=np.median(flat[(lum>90)&(lum<235)],axis=0)
+    if 'caucasian' in skin:
+        # a textura clara já é o tom I: os tons II e III só escurecem a partir dela (clarear estoura o rosto)
+        ganho=(np.array(rgb)/np.array(TONS[0][0]))**0.9
+    else:
+        ganho=(np.array(rgb)/med)**0.85
+    ganho=np.clip(ganho,0.12,1.0)
+    y=im*ganho
+    y=np.where(y>205,205+(y-205)*0.25,y)  # joelho suave: não estoura o rosto
+    out=np.clip(y,0,255).astype('uint8')
+    os.makedirs(destino,exist_ok=True)
+    cam=os.path.join(destino,f'pele_tom{tom}.png'); Image.fromarray(out).save(cam)
+    return base,cam
+
+def construir(p, destino):
+    for o in list(bpy.data.objects):
+        if o.name in ('Cube','Camera','Light'): bpy.data.objects.remove(o)
+    tom=p.get('tom',1); rgb,skin,et=TONS[tom]
+    h=HumanService.create_human()
+    for k,v in dict(gender=0.0,age=0.5,muscle=0.5,weight=0.6,proportions=0.5,african=et[0],asian=et[1],caucasian=et[2]).items():
+        HumanObjectProperties.set_value(k,v,entity_reference=h)
+    # altura: height macro 0.5 ~ média; ajusta escala depois
+    TargetService.reapply_macro_details(h)
+    if p.get('altura'):
+        k=p['altura']/medidas(h)['altura']; h.scale=(k,k,k)
+    f=lambda n,d: AssetService.find_asset_absolute_path(n,asset_subdir=d)
+    base,cam=tingir(tom,destino)
+    HumanService.set_character_skin(base,h,skin_type='MAKESKIN')
+    # troca a textura difusa pela tingida
+    for m in h.data.materials:
+        for n in m.node_tree.nodes:
+            if n.type=='TEX_IMAGE' and n.image and 'diffuse' in n.image.name.lower():
+                n.image=bpy.data.images.load(cam)
+    for sub,fn,t in [('eyes','low-poly.mhclo','Eyes'),('eyebrows','eyebrow001.mhclo','Eyebrows'),('eyelashes','eyelashes01.mhclo','Eyelashes'),('hair',p.get('cabelo','long01')+'.mhclo','Hair'),('clothes','female_sportsuit01.mhclo','Clothes')]:
+        HumanService.add_mhclo_asset(f(fn,sub),h,asset_type=t)
+    for o in bpy.data.objects:
+        if o.type=='MESH' and o is not h: o.scale=h.scale
+    ajustar(h,{k:p.get(k) for k in PARES})
+    HumanService.refit(h)
+    return h
+
+def render(prefixo, vistas, cam_dist=5.0):
+    sc=bpy.context.scene
+    sc.render.engine='CYCLES'; sc.cycles.samples=64; sc.cycles.device='CPU'
+    sc.render.resolution_x=520; sc.render.resolution_y=900
+    w=bpy.data.worlds.new('w'); w.use_nodes=True
+    w.node_tree.nodes['Background'].inputs[0].default_value=(0.93,0.9,0.88,1); w.node_tree.nodes['Background'].inputs[1].default_value=0.9; sc.world=w
+    def luz(loc,e):
+        l=bpy.data.lights.new('l','AREA'); l.energy=e; l.size=2
+        o=bpy.data.objects.new('l',l); bpy.context.collection.objects.link(o); o.location=loc; o.visible_camera=False
+        o.rotation_euler=(Vector((0,0,0.9))-Vector(loc)).to_track_quat('-Z','Y').to_euler()
+    luz((-2,-3,3),600); luz((2.5,-2,1.5),250); luz((0,3,2.5),300)
+    cam=bpy.data.cameras.new('c'); cam.lens=85; cam.clip_end=100
+    co=bpy.data.objects.new('c',cam); bpy.context.collection.objects.link(co); sc.camera=co
+    for o in bpy.data.objects:
+        if o.type=='MESH':
+            m=o.modifiers.new('s','SUBSURF'); m.levels=1; m.render_levels=2
+    for vista,loc in vistas:
+        co.location=loc; co.rotation_euler=(Vector((0,0,0.85))-Vector(loc)).to_track_quat('-Z','Y').to_euler()
+        sc.render.filepath=f'{prefixo}_{vista}.png'; bpy.ops.render.render(write_still=True)
+
+if __name__=='__main__':
+    p=json.loads(sys.argv[-2]); pref=sys.argv[-1]
+    h=construir(p,'/home/user/fotos/tex')
+    print('MEDIDAS',medidas(h))
+    render(pref,[('frente',(0,-5.0,0.85)),('lado',(5.0,0,0.85))])
