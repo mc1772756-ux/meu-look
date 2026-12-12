@@ -234,3 +234,33 @@ test('avatar humano: rosto, cabelo, mãos e pés existem, têm cor própria e se
   expect(Math.min(...Array.from({ length: nv }, (_, i) => sentada.pos[i * 3 + 1]))).toBeCloseTo(0, 5);
   expect(mal.tris.length / 3).toBeLessThan(24000); // limite para o celular desenhar a cada quadro
 });
+
+test('parede com degradê e luz de janela (foto real) não vira "pessoa" e as medidas se mantêm', () => {
+  const r = {} as Record<Pose, Silhueta>;
+  for (const p of POSES) {
+    const px = fotoSintetica(p, W, H, ALT);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4;
+      if (px[i] === 205 && px[i + 1] === 150) continue; // pele
+      // degradê horizontal + mancha de luz (como a janela e o canto de uma sala)
+      const g = -30 * (x / W) + 25 * Math.exp(-(((x - 40) / 50) ** 2 + ((y - 80) / 60) ** 2));
+      px[i] = Math.min(255, Math.max(0, px[i] + g)); px[i + 1] = Math.min(255, Math.max(0, px[i + 1] + g * 0.6)); px[i + 2] = Math.min(255, Math.max(0, px[i + 2] + g * 0.3));
+    }
+    const k = segmentarPessoa(borrar(px, W, H), W, H);
+    const s = medirSilhueta(k);
+    if (!s) throw new Error('sem silhueta ' + p);
+    expect(avisosDaFoto(k, s)).toEqual([]);
+    r[p] = s;
+  }
+  const m = medidas(montarCorpo(r, 165));
+  const ref = medidas(montarCorpo(silhuetas(), 165));
+  expect(Math.abs(m.busto - ref.busto) / ref.busto).toBeLessThan(0.05);
+  expect(Math.abs(m.cintura - ref.cintura) / ref.cintura).toBeLessThan(0.05);
+});
+
+test('braço colado ao tronco e cabelo na foto de lado não inflam o busto', () => {
+  const alt = 165;
+  const base = montarCorpo(silhuetas(), alt);
+  const rzMax = Math.max(...base.aneis.filter((a) => a.e.length === 1 && a.y > alt * 0.5 && a.y < alt * 0.82).map((a) => a.e[0].rz / a.e[0].rx));
+  expect(rzMax).toBeLessThanOrEqual(0.85 + 1e-9);
+});
