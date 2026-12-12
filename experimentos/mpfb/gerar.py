@@ -121,7 +121,7 @@ def construir(p, destino):
         if o.name in ('Cube','Camera','Light'): bpy.data.objects.remove(o)
     tom=p.get('tom',1); rgb,skin,et=TONS[tom]
     h=HumanService.create_human()
-    for k,v in dict(gender=0.0,age=0.5,muscle=0.5,weight=0.6,proportions=0.5,african=et[0],asian=et[1],caucasian=et[2]).items():
+    for k,v in dict(gender=0.0,age=0.5,muscle=p.get('musculo',0.5),weight=p.get('peso_macro',0.6),proportions=0.5,african=et[0],asian=et[1],caucasian=et[2]).items():
         HumanObjectProperties.set_value(k,v,entity_reference=h)
     # altura: height macro 0.5 ~ média; ajusta escala depois
     TargetService.reapply_macro_details(h)
@@ -140,6 +140,16 @@ def construir(p, destino):
     for o in bpy.data.objects:
         if o.type=='MESH' and o is not h: o.scale=h.scale
     ajustar(h,{k:p.get(k) for k in PARES})
+    # anatomia: relevo muscular localizado (deltoide, bíceps/antebraço, dorsal, peitoral, coxa, panturrilha)
+    for nome,v in p.get('musculos',{}).items():
+        for lado in ('l','r') if nome.startswith(('upperarm','lowerarm','upperleg','lowerleg','upperarm-shoulder')) else ('',):
+            n=(f'{lado}-{nome}-muscle' if lado else f'torso-muscle-{nome}')
+            for suf,val in (('decr',max(0,-v)),('incr',max(0,v))):
+                nn=f'{n}-{suf}'
+                if not TargetService.has_target(h,nn):
+                    TargetService.load_target(h,TargetService.target_full_path(nn),weight=0.0,name=nn)
+                TargetService.set_target_value(h,nn,val)
+    bpy.context.view_layer.update()
     HumanService.refit(h)
     return h
 
@@ -153,7 +163,7 @@ def render(prefixo, vistas, cam_dist=5.0):
         l=bpy.data.lights.new('l','AREA'); l.energy=e; l.size=2
         o=bpy.data.objects.new('l',l); bpy.context.collection.objects.link(o); o.location=loc; o.visible_camera=False
         o.rotation_euler=(Vector((0,0,0.9))-Vector(loc)).to_track_quat('-Z','Y').to_euler()
-    luz((-2,-3,3),600); luz((2.5,-2,1.5),250); luz((0,3,2.5),300)
+    luz((-2.5,-2.5,2.2),700); luz((2.5,-2,1.5),250); luz((0,3,2.5),300)
     cam=bpy.data.cameras.new('c'); cam.lens=85; cam.clip_end=100
     co=bpy.data.objects.new('c',cam); bpy.context.collection.objects.link(co); sc.camera=co
     for o in bpy.data.objects:
