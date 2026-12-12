@@ -116,6 +116,23 @@ def tingir(tom, destino):
     cam=os.path.join(destino,f'pele_tom{tom}.png'); Image.fromarray(out).save(cam)
     return base,cam
 
+def reduzir_roupa(h):
+    """Top esportivo curto + short: corta mangas/barra do top e as pernas da legging."""
+    import bmesh
+    me0=h.data; zs=[v.co.z for v in me0.vertices if any(g.group==h.vertex_groups['body'].index for g in v.groups)]
+    zmin,zmax=min(zs),max(zs); H=zmax-zmin
+    for m in list(h.modifiers):
+        if m.name.startswith('Delete.') and 'sportsuit' in m.name: h.modifiers.remove(m)  # corpo escondido sob a roupa original
+    for o in bpy.data.objects:
+        if o.type=='MESH' and 'sportsuit' in o.name:
+            bm=bmesh.new(); bm.from_mesh(o.data)
+            ap=[]
+            for v in bm.verts:
+                z=(v.co.z-zmin)/H
+                if z>0.745 or z<0.40 or (0.62<z and abs(v.co.x)>0.17): ap.append(v)
+            bmesh.ops.delete(bm,geom=ap,context='VERTS')
+            bm.to_mesh(o.data); bm.free()
+
 def construir(p, destino):
     for o in list(bpy.data.objects):
         if o.name in ('Cube','Camera','Light'): bpy.data.objects.remove(o)
@@ -154,12 +171,14 @@ def construir(p, destino):
         sys.path.insert(0,'/home/user/scripts'); import anatomia
         anatomia.aplicar(h,p['anatomia']); bpy.context.view_layer.update()
     HumanService.refit(h)
+    if p.get('roupa')=='minima': reduzir_roupa(h)
     return h
 
+p_res=1
 def render(prefixo, vistas, cam_dist=5.0):
     sc=bpy.context.scene
     sc.render.engine='CYCLES'; sc.cycles.samples=64; sc.cycles.device='CPU'
-    sc.render.resolution_x=520; sc.render.resolution_y=900
+    sc.render.resolution_x=int(520*p_res); sc.render.resolution_y=int(900*p_res)
     w=bpy.data.worlds.new('w'); w.use_nodes=True
     w.node_tree.nodes['Background'].inputs[0].default_value=(0.93,0.9,0.88,1); w.node_tree.nodes['Background'].inputs[1].default_value=0.9; sc.world=w
     def luz(loc,e):
@@ -178,6 +197,7 @@ def render(prefixo, vistas, cam_dist=5.0):
 
 if __name__=='__main__':
     p=json.loads(sys.argv[-2]); pref=sys.argv[-1]
+    globals()['p_res']=p.get('res',1)
     h=construir(p,'/home/user/fotos/tex')
     print('MEDIDAS',medidas(h))
     render(pref,[('frente',(0,-5.0,0.85)),('lado',(5.0,0,0.85)),('costas',(0,5.0,0.85))])
