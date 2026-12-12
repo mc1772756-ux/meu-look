@@ -150,6 +150,9 @@ def construir(p, destino):
                     TargetService.load_target(h,TargetService.target_full_path(nn),weight=0.0,name=nn)
                 TargetService.set_target_value(h,nn,val)
     bpy.context.view_layer.update()
+    if p.get('anatomia',0)>0:
+        sys.path.insert(0,'/home/user/scripts'); import anatomia
+        anatomia.aplicar(h,p['anatomia']); bpy.context.view_layer.update()
     HumanService.refit(h)
     return h
 
@@ -177,4 +180,4 @@ if __name__=='__main__':
     p=json.loads(sys.argv[-2]); pref=sys.argv[-1]
     h=construir(p,'/home/user/fotos/tex')
     print('MEDIDAS',medidas(h))
-    render(pref,[('frente',(0,-5.0,0.85)),('lado',(5.0,0,0.85))])
+    render(pref,[('frente',(0,-5.0,0.85)),('lado',(5.0,0,0.85)),('costas',(0,5.0,0.85))])
