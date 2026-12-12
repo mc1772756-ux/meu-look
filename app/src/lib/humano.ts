@@ -146,7 +146,7 @@ export function gerarMalhaHumana(c: Corpo, op: OpcoesHumano = {}): Malha {
   };
   const topoTr = trY[trY.length - 1] ?? c.alturaCm;
   const tTronco = tabela(ftr, (k, y) => alvoTr(k, Math.min(y, topoTr)), 0.7, 1.7, 0.5, (y) => (y > yNeck ? lim(1 - (y - yNeck) / 6, 0, 1) * 0.5 : 1));
-  const tPerna = [0, 1].map((j) => tabela(fpe[j], (k, y) => interp(pernas[j].map((a) => a.y), pernas[j].map((a) => a.e[k]), y), 0.75, 1.5, 0.35, (y) => lim((y - yTornoz) / 6, 0, 1)));
+  const tPerna = [0, 1].map((j) => tabela(fpe[j], (k, y) => interp(pernas[j].map((a) => a.y), pernas[j].map((a) => a.e[k]), y), 0.75, 1.5, 0, (y) => lim((y - yTornoz) / 6, 0, 1)));
   const ajusteTronco = tTronco;
   const ajustePerna = (j: number, y: number) => tPerna[j](y);
   const aplica = (a: Ajuste, p: number[]): [number, number, number] => [a.cx + (p[0] - a.cx0) * a.fx, p[1], a.cz + (p[2] - a.cz0) * a.fz];
