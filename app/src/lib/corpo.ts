@@ -93,7 +93,7 @@ const termos = (x: number, y: number, grau: number) => {
  */
 function fundoSuave(px: Pixels, w: number, h: number, tol: number): { d: Float32Array; lim: Float32Array } {
   const grau = 4, nt = ((grau + 1) * (grau + 2)) / 2;
-  const limParede = Math.max(2, tol * 1.4), limChao = limParede * 2.2;
+  const limParede = Math.max(2, tol * 1.4), limChao = limParede * 3.2;
   // linha do chão
   const brilho = new Float32Array(h);
   const fx = Math.max(2, Math.round(w * 0.12));
@@ -499,6 +499,30 @@ function pernasSemRoupaLarga(aneis: Anel[]) {
 }
 
 /**
+ * Pernas realistas: simétricas, com afastamento que não cresce para baixo e sem deslocamento para a
+ * frente ou para trás (tornozelo dobrado, pé virado e perna torta são raros e quase sempre erro de
+ * silhueta: foto de lado com a perna de trás aparecendo, sombra no chão, roupa larga).
+ */
+function padronizarPernas(aneis: Anel[], A: number) {
+  const pernas = aneis.filter((a) => a.e.length === 2);
+  if (pernas.length < 3) return;
+  const hip = pernas[0];
+  const mHip = Math.abs(hip.e[0].cx - hip.e[1].cx) / 2;
+  const centro = (hip.e[0].cx + hip.e[1].cx) / 2;
+  const maxM = Math.max(mHip * 1.1, A * 0.045);
+  const czHip = hip.e[0].cz, lim = A * 0.02;
+  for (const a of pernas) {
+    const [l, r] = a.e[0].cx <= a.e[1].cx ? [a.e[0], a.e[1]] : [a.e[1], a.e[0]];
+    const m = Math.min(maxM, (r.cx - l.cx) / 2);
+    const rx = (l.rx + r.rx) / 2, rz = (l.rz + r.rz) / 2;
+    const cz = czHip + Math.max(-lim, Math.min(lim, (l.cz + r.cz) / 2 - czHip));
+    l.cx = centro - m; r.cx = centro + m;
+    l.rx = r.rx = rx; l.rz = r.rz = rz;
+    l.cz = r.cz = cz;
+  }
+}
+
+/**
  * Cabelo armado vira "chapéu" na silhueta. Troca tudo acima do pescoço por uma cabeça em forma de ovo, com proporções médias pela altura.
  */
 function cabecaSuave(aneis: Anel[], A: number, yP: number, yOmbro: number) {
@@ -679,6 +703,7 @@ export function montarCorpo(
   const encostado = new Set<Anel>(); // anéis em que o braço encosta no tronco na foto de frente
   const bracos = acharBracos(s, n, alturaCm, kF, kC, aneis, po.yOmbro, encostado);
   pernasSemRoupaLarga(aneis);
+  padronizarPernas(aneis, alturaCm);
   // segunda passada, mais suave (tira os degraus entre os anéis)
   for (const qt of [1, 2] as const) {
     const idx = series(qt);

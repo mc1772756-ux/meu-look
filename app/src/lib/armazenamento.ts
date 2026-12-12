@@ -23,7 +23,7 @@ export type Look = { id: string; uri: string; pecas: string[]; criadoEm: number 
 
 const CHAVES = {
   pecas: 'provador:pecas', fotos: 'provador:fotos', looks: 'provador:looks', fotoAtual: 'provador:fotoAtual',
-  perfil: 'provador:perfil', corpo: 'provador:corpo', combinacoes: 'provador:combinacoes', usos: 'provador:usos', gosto: 'provador:gosto',
+  perfil: 'provador:perfil', corpo: 'provador:corpo', combinacoes: 'provador:combinacoes', usos: 'provador:usos', gosto: 'provador:gosto', novidadeVista: 'provador:novidadeVista',
 };
 
 async function ler<T>(chave: string): Promise<T[]> {
@@ -236,6 +236,12 @@ export type Perfil = {
 };
 export const lerPerfil = async (): Promise<Perfil> => (await lerObjeto<Perfil>(CHAVES.perfil)) ?? {};
 export const salvarPerfil = (p: Perfil) => gravar(CHAVES.perfil, p);
+
+/** Último aviso de atualização que a pessoa já viu (0 = nenhum). */
+export async function lerNovidadeVista(): Promise<number> {
+  try { const n = Number(await AsyncStorage.getItem(CHAVES.novidadeVista)); return Number.isFinite(n) ? n : 0; } catch { return 0; }
+}
+export const salvarNovidadeVista = (id: number) => AsyncStorage.setItem(CHAVES.novidadeVista, String(id));
 
 // Corpo 3D (o tipo vem de corpo.ts; aqui só é gravado)
 /** `qtdFotos` e `diagonais`: quantas fotos montaram o avatar (continua valendo se as fotos forem apagadas). */

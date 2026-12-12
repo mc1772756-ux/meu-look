@@ -264,3 +264,16 @@ test('braço colado ao tronco e cabelo na foto de lado não inflam o busto', () 
   const rzMax = Math.max(...base.aneis.filter((a) => a.e.length === 1 && a.y > alt * 0.5 && a.y < alt * 0.82).map((a) => a.e[0].rz / a.e[0].rx));
   expect(rzMax).toBeLessThanOrEqual(0.85 + 1e-9);
 });
+
+test('pernas ficam simétricas e sem tornozelo torto, mesmo com a foto pedindo o contrário', () => {
+  const c = montarCorpo(silhuetas(), 165);
+  const pernas = c.aneis.filter((a) => a.e.length === 2);
+  expect(pernas.length).toBeGreaterThan(5);
+  const hip = pernas[0];
+  const centro = (hip.e[0].cx + hip.e[1].cx) / 2;
+  for (const a of pernas) {
+    expect(Math.abs((a.e[0].cx + a.e[1].cx) / 2 - centro)).toBeLessThan(1e-6);
+    expect(a.e[0].rx).toBeCloseTo(a.e[1].rx);
+    expect(Math.abs(a.e[0].cz - hip.e[0].cz)).toBeLessThanOrEqual(165 * 0.02 + 1e-9);
+  }
+});

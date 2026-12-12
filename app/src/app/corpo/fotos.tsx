@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { Canvas, Image as SkiaImage, type SkImage } from '@shopify/react-native-skia';
+import { TONS_PELE } from '../../lib/aparencia';
 import { lerPerfil, salvarCorpo, salvarImagem, salvarPerfil } from '../../lib/armazenamento';
 import {
   DIAGONAIS, POSES, avisosDaFoto, mascaraRGBA, medirSilhueta, montarCorpo, segmentarPessoa,
@@ -58,6 +59,8 @@ export default function FotosCorpo() {
   const [altura, setAltura] = useState('');
   const [peso, setPeso] = useState('');
   const [idade, setIdade] = useState('');
+  const [tom, setTom] = useState<number | undefined>();
+  const [med, setMed] = useState({ busto: '', cintura: '', quadril: '' });
   const [ocupado, setOcupado] = useState<PoseFoto | 'gerar' | null>(null);
   const [erro, setErro] = useState('');
 
@@ -66,6 +69,8 @@ export default function FotosCorpo() {
       setAltura(p.altura ? String(p.altura) : '');
       setPeso(p.peso ? String(p.peso).replace('.', ',') : '');
       setIdade(p.idade ? String(p.idade) : '');
+      setTom(p.tomPele);
+      setMed({ busto: p.busto ? String(p.busto) : '', cintura: p.cintura ? String(p.cintura) : '', quadril: p.quadril ? String(p.quadril) : '' });
     });
   }, []);
 
@@ -114,13 +119,19 @@ export default function FotosCorpo() {
   const errosOpc = validarPerfil({ peso: pesoN === null ? NaN : pesoN, idade: idadeN === null ? NaN : idadeN });
   const pesoOk = typeof pesoN === 'number' && !errosOpc.peso ? pesoN : undefined;
   const idadeOk = typeof idadeN === 'number' && !errosOpc.idade ? idadeN : undefined;
+  const tomOk = typeof tom === 'number' && !!TONS_PELE[tom];
+  // medidas digitadas são opcionais; só entram se estiverem na faixa válida
+  const medOk = Object.fromEntries((['busto', 'cintura', 'quadril'] as const).map((k) => {
+    const n = lerNumero(med[k]);
+    return [k, typeof n === 'number' && n >= LIMITES.medida[0] && n <= LIMITES.medida[1] ? n : undefined];
+  })) as Record<'busto' | 'cintura' | 'quadril', number | undefined>;
   const boas = (p: PoseFoto) => (fotos[p] ?? []).filter((f) => f.sil);
   const prontas = POSES.filter((p) => boas(p).length).length;
   const diagonais = DIAGONAIS.filter((p) => boas(p).length).length;
   const total = ORDEM.reduce((n, p) => n + boas(p).length, 0);
 
   async function gerar() {
-    if (!alturaOk || prontas < 4) return;
+    if (!alturaOk || !tomOk || prontas < 4) return;
     setOcupado('gerar'); setErro('');
     try {
       await deixarDesenhar();
@@ -142,8 +153,8 @@ export default function FotosCorpo() {
         if (hex) pele = peleDeHex(hex);
       } catch { /* sem tom de pele: o resto do avatar segue */ }
       await salvarCorpo({ criadoEm: Date.now(), alturaCm, fotos: uris, qtdFotos: uris.length, diagonais, dados: corpo });
-      const novo = { ...perfil, altura: alturaCm, ...(pesoOk ? { peso: pesoOk } : {}), ...(idadeOk ? { idade: idadeOk } : {}), ...(pele ? { pele } : {}) };
-      if (novo.altura !== perfil.altura || novo.peso !== perfil.peso || novo.idade !== perfil.idade || novo.pele !== perfil.pele) await salvarPerfil(novo);
+      const novo = { ...perfil, altura: alturaCm, tomPele: tom, ...Object.fromEntries(Object.entries(medOk).filter(([, v]) => v !== undefined)), ...(pesoOk ? { peso: pesoOk } : {}), ...(idadeOk ? { idade: idadeOk } : {}), ...(pele ? { pele } : {}) };
+      await salvarPerfil(novo);
       router.replace('/corpo');
     } catch (e) { setErro((e as Error).message); } finally { setOcupado(null); }
   }
@@ -261,6 +272,27 @@ export default function FotosCorpo() {
           accessibilityLabel="Sua altura em centímetros" style={s.campo} />
         <Text style={s.legenda}>É ela que dá a escala do corpo: as medidas saem em centímetros.</Text>
       </View>
+      <View style={{ gap: 6 }}>
+        <Text style={s.titulo}>Seu tom de pele (obrigatório)</Text>
+        <Text style={s.legenda}>{tomOk ? TONS_PELE[tom as number].nome : 'Toque na cor mais parecida com a sua.'}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }} testID="tons-pele">
+          {TONS_PELE.map((o, i) => (
+            <Pressable key={o.nome} accessibilityRole="radio" accessibilityLabel={o.nome} accessibilityState={{ selected: tom === i }}
+              onPress={() => setTom(i)}
+              style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: `rgb(${o.rgb.join(',')})`, borderWidth: tom === i ? 3 : 1, borderColor: tom === i ? cor.amora : cor.contorno }} />
+          ))}
+        </View>
+      </View>
+      <View style={{ gap: 6 }}>
+        <Text style={s.titulo}>Suas medidas em cm (opcional)</Text>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {([['busto', 'Busto'], ['cintura', 'Cintura'], ['quadril', 'Quadril']] as const).map(([k, rot]) => (
+            <TextInput key={k} testID={`${k}-corpo`} value={med[k]} onChangeText={(t) => setMed((m) => ({ ...m, [k]: t }))} keyboardType="decimal-pad"
+              placeholder={rot} placeholderTextColor={cor.suave} maxLength={5} accessibilityLabel={`${rot} em centímetros (opcional)`} style={[s.campo, { flex: 1 }]} />
+          ))}
+        </View>
+        <Text style={s.legenda}>Se você souber, digite. Elas valem mais que a estimativa das fotos e ajudam a conferir o avatar.</Text>
+      </View>
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <View style={{ flex: 1, gap: 6 }}>
           <Text style={s.titulo}>Peso (kg)</Text>
@@ -284,9 +316,10 @@ export default function FotosCorpo() {
       {DIAGONAIS.map((p) => cartaoPose(p))}
 
       <Aviso tipo="erro" texto={erro} />
+      {!tomOk && <Text style={[s.legenda, { textAlign: 'center' }]}>Escolha o seu tom de pele para gerar o corpo.</Text>}
       {!alturaOk && <Text style={[s.legenda, { textAlign: 'center' }]}>Informe sua altura para gerar o corpo.</Text>}
       <Botao titulo={ocupado === 'gerar' ? 'Montando…' : prontas < 4 ? `Gerar avatar 3D (${prontas}/4 obrigatórias)` : `Gerar avatar 3D com ${total} fotos`}
-        desativado={!alturaOk || prontas < 4 || !!ocupado} onPress={gerar} testID="gerar-corpo" />
+        desativado={!alturaOk || !tomOk || prontas < 4 || !!ocupado} onPress={gerar} testID="gerar-corpo" />
       <Botao tipo="texto" titulo="Ver as instruções de novo" onPress={() => setEtapa('dicas')} />
     </ScrollView>
   );

@@ -1,11 +1,12 @@
 /** Aparência do avatar 3D: tons de pele e cores de cabelo (RGB). */
+/** Tons de pele (escala de Fitzpatrick I a VI, cores de referência). O 7º tom ainda será definido. */
 export const TONS_PELE: { nome: string; rgb: number[] }[] = [
-  { nome: 'Muito clara', rgb: [246, 214, 190] },
-  { nome: 'Clara', rgb: [226, 178, 158] },
-  { nome: 'Média', rgb: [205, 156, 120] },
-  { nome: 'Morena', rgb: [180, 126, 92] },
-  { nome: 'Escura', rgb: [130, 88, 64] },
-  { nome: 'Muito escura', rgb: [92, 60, 46] },
+  { nome: 'Branca-pálida', rgb: [247, 226, 201] },
+  { nome: 'Branca', rgb: [234, 201, 152] },
+  { nome: 'Morena-clara', rgb: [213, 174, 116] },
+  { nome: 'Morena-moderada', rgb: [186, 117, 80] },
+  { nome: 'Morena-escura', rgb: [124, 78, 54] },
+  { nome: 'Negra', rgb: [46, 30, 21] },
 ];
 export const CORES_CABELO: { nome: string; rgb: number[] }[] = [
   { nome: 'Preto', rgb: [28, 22, 20] },

@@ -6,6 +6,7 @@ import { useFonts } from 'expo-font';
 import { Fraunces_400Regular_Italic, Fraunces_600SemiBold } from '@expo-google-fonts/fraunces';
 import { Manrope_400Regular, Manrope_600SemiBold, Manrope_700Bold } from '@expo-google-fonts/manrope';
 import { cor, fonte } from '../components/ui';
+import { AvisoAtualizacao } from '../components/AvisoAtualizacao';
 
 export default function Raiz() {
   const [fontesOk, erroFontes] = useFonts({
@@ -33,6 +34,7 @@ export default function Raiz() {
         <Stack.Screen name="corpo/fotos" options={{ title: 'Fotos para o corpo 3D' }} />
         <Stack.Screen name="corpo/index" options={{ title: 'Meu corpo 3D' }} />
       </Stack>
+      <AvisoAtualizacao />
     </GestureHandlerRootView>
   );
 }
