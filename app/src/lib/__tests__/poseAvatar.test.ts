@@ -17,7 +17,7 @@ test('lado esquerdo espelha o direito', () => {
 test('sentada: tornozelo vai à frente do quadril na altura do joelho e a perna desce', () => {
   const r = ponto([...ART.tornozelo]);
   const o = deformar(r, calcularPesos(r), angulosDaPose('sentada'), false);
-  expect(o[2]).toBeGreaterThan(0.3); // z à frente
+  expect(o[2]).toBeGreaterThan(ART.quadril[2] + 0.2); // z à frente
   expect(o[1]).toBeLessThan(ART.quadril[1] - 0.2);
 });
 test('tronco e cabeça não se mexem em nenhuma pose', () => {
@@ -29,7 +29,7 @@ test('tronco e cabeça não se mexem em nenhuma pose', () => {
 });
 test('membros: IMC alto engrossa, baixo afina, sem peso é médio; limites', () => {
   expect(fatorMembros(90, 165).perna).toBeGreaterThan(fatorMembros(50, 165).perna);
-  const m = fatorMembros(undefined, undefined); expect(m.braco).toBeLessThan(1); expect(fatorMembros(300, 100).braco).toBeLessThanOrEqual(1.05);
+  const m = fatorMembros(undefined, undefined); expect(m.braco).toBeCloseTo(1, 1); expect(fatorMembros(300, 100).braco).toBeLessThanOrEqual(1.12);
 });
 test('doCorpo: ângulo do braço pelas fotos e sem dados vazio', () => {
   expect(doCorpo({ alturaCm: 165, aneis: [] })).toEqual({});

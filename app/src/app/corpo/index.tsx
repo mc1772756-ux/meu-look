@@ -54,6 +54,11 @@ export default function MeuCorpo() {
       ) : (
         <Corpo3D corpo={corpo} largura={lw} altura={lh} pele={aparencia.pele} cabelo={aparencia.cabelo} />
       )}
+      {realista && (
+        <Text style={[s.legenda, { textAlign: 'center', width: lw }]} testID="creditos-avatar">
+          Modelo 3D “Reom” (CC BY 4.0): malha de ComplexAce; formas e texturas de Hope; via CharMorph-db. Cabelo e sobrancelha: MakeHuman (CC0).
+        </Text>
+      )}
       {AVATAR_REALISTA_DISPONIVEL && !realista && (
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Text style={s.legenda}>Não foi possível abrir o avatar realista (sem WebGL ou sem rede): usando o simples.</Text>

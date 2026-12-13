@@ -1,0 +1,7 @@
+Avatar realista
+
+Corpo: personagem "Reom" do CharMorph-db (https://github.com/Upliner/CharMorph-db).
+Licença CC BY 4.0. Malha: ComplexAce. Formas (morphs) e texturas: Hope.
+Alterações: escala, morphs de medidas (busto, cintura, quadril, pescoço, ombros) derivados dos originais, atlas de textura reduzido, córnea removida, cabelo e roupa íntima adicionados.
+
+Cabelo (long01) e sobrancelha (eyebrow007): MakeHuman system assets, CC0.

@@ -8,10 +8,10 @@ export type PoseRealista = 'em pé' | 'em T' | 'sentada' | 'andando' | 'fotos';
 export const POSES_REALISTA: PoseRealista[] = ['em pé', 'em T', 'sentada', 'andando', 'fotos'];
 
 export type V3 = [number, number, number];
-/** Articulações do lado direito (+x), medidas no modelo; o lado esquerdo é o espelho. */
+/** Articulações do lado direito (+x), medidas no modelo Reom de 1,65 m; o lado esquerdo é o espelho. */
 export const ART = {
-  ombro: [0.225, 1.27, 0.012] as V3, cotovelo: [0.33, 1.07, 0.04] as V3, punho: [0.465, 0.905, 0.235] as V3, ponta: [0.485, 0.84, 0.245] as V3,
-  quadril: [0.09, 0.83, 0.04] as V3, joelho: [0.125, 0.47, 0.04] as V3, tornozelo: [0.17, 0.09, 0.03] as V3,
+  ombro: [0.2, 1.24, -0.125] as V3, cotovelo: [0.295, 1.0, -0.105] as V3, punho: [0.318, 0.82, -0.085] as V3, ponta: [0.322, 0.74, -0.09] as V3,
+  quadril: [0.09, 0.86, -0.055] as V3, joelho: [0.095, 0.48, -0.06] as V3, tornozelo: [0.115, 0.09, -0.09] as V3,
 };
 const BRACO: V3[] = [ART.ombro, ART.cotovelo, ART.punho, ART.ponta];
 const PERNA: V3[] = [ART.quadril, ART.joelho, ART.tornozelo];
@@ -48,7 +48,7 @@ export function calcularPesos(pos: Float32Array): Pesos {
     P.lado[i] = pos[i * 3] >= 0 ? 1 : -1;
     const p: V3 = [Math.abs(pos[i * 3]), pos[i * 3 + 1], pos[i * 3 + 2]];
     const a = distPoli(p, BRACO);
-    const wa = (1 - suave(0.09, 0.13, a.d)) * suave(-0.005, 0.06, a.s) * suave(0.18, 0.26, p[0] + (1.3 - p[1]) * 0.15);
+    const wa = (1 - suave(0.09, 0.13, a.d)) * suave(-0.005, 0.06, a.s) * suave(0.1, 0.19, p[0] + (1.3 - p[1]) * 0.15);
     const wf = suave(S_COT - 0.05, S_COT + 0.05, a.s);
     P.braco[i] = wa * (1 - wf);
     P.antebraco[i] = wa * wf;
@@ -84,7 +84,7 @@ export function angulosDaPose(pose: PoseRealista, f?: DoCorpo): Posicao {
   const d = rep(), e = rep();
   switch (pose) {
     case 'em pé':
-      for (const l of [d, e]) { l.braco = pra([0.07, -1, 0]); l.ante = pra([0.05, -1, 0.4]); l.coxaZ = rad(-4.5); }
+      for (const l of [d, e]) { l.braco = pra([0.2, -1, 0.02]); l.ante = pra([0.14, -1, 0.1]); l.coxaZ = rad(-2); }
       break;
     case 'em T':
       for (const l of [d, e]) { l.braco = pra([1, -0.04, 0]); l.ante = pra([1, -0.03, 0.08]); }
@@ -97,9 +97,9 @@ export function angulosDaPose(pose: PoseRealista, f?: DoCorpo): Posicao {
       d.coxaX = rad(-24); d.joeX = rad(5); e.coxaX = rad(18); e.joeX = rad(30); d.coxaZ = e.coxaZ = rad(-2);
       break;
     case 'fotos': {
-      const [ad, ae] = f?.aberturaBraco ?? [rad(14), rad(14)];
-      d.braco = pra([Math.sin(ad), -Math.cos(ad), 0]); d.ante = pra([Math.sin(ad) * 1.1, -Math.cos(ad), 0.45]);
-      e.braco = pra([Math.sin(ae), -Math.cos(ae), 0]); e.ante = pra([Math.sin(ae) * 1.1, -Math.cos(ae), 0.45]);
+      const [ad, ae] = f?.aberturaBraco ?? [rad(12), rad(12)];
+      d.braco = pra([0.095,-0.24,0.02]); d.ante = pra([0.023,-0.18,0.02]);
+      e.braco = pra([0.095,-0.24,0.02]); e.ante = pra([0.023,-0.18,0.02]);
       d.coxaZ = e.coxaZ = f?.aberturaPerna ?? 0;
       break;
     }
@@ -205,13 +205,13 @@ export function deformar(rep: Float32Array, pesos: Pesos, pos: Posicao, vetor: b
 export const alturaDoChao = (pos: Float32Array): number => { let m = Infinity; for (let i = 1; i < pos.length; i += 3) m = Math.min(m, pos[i]); return Number.isFinite(m) ? m : 0; };
 
 /**
- * Espessura dos membros pelo IMC (peso/altura). A malha base tem membros de porte médio-forte;
+ * Espessura dos membros pelo IMC (peso/altura). A malha base (Reom) tem membros esguios de porte médio;
  * sem peso assume IMC 22.
  */
 export function fatorMembros(peso?: number, alturaCm?: number): Membros {
   const imc = peso && alturaCm ? peso / (alturaCm / 100) ** 2 : 22;
   const k = Math.max(-1, Math.min(1.2, (imc - 21) / 6));
-  return { braco: Math.max(0.6, Math.min(1.05, 0.76 + 0.1 * k)), perna: Math.max(0.64, Math.min(1.08, 0.75 + 0.12 * k)) };
+  return { braco: Math.max(0.88, Math.min(1.12, 1 + 0.07 * k)), perna: Math.max(0.88, Math.min(1.12, 1 + 0.08 * k)) };
 }
 
 /** Abertura de braços e pernas medida nas fotos (Corpo.bracos e anéis com duas elipses nas pernas). */

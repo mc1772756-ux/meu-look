@@ -5,7 +5,7 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { FORMA_CINTURA, ganhoDePele, influencias, medirTronco, type Calibracao, type MedidasAvatar } from '../lib/avatarRealista';
+import { FORMA_CINTURA, ganhoDePele, influencias, medirTronco, perimetroNaAltura, type Calibracao, type MedidasAvatar } from '../lib/avatarRealista';
 import { ART, angulosDaPose, alturaDoChao, calcularPesos, deformar, fatorMembros, type Pesos } from '../lib/poseAvatar';
 import type { PropsCenaGLB } from './CenaGLB';
 
@@ -117,7 +117,7 @@ export function CenaGLB({ largura, altura, giro, incl, alturaCm, medidas, peleRg
           for (let it = 0; it < 5; it++) {
             const pos = new Float32Array(rp.pos);
             nomes.forEach((nm) => { const w = infl[nm] ?? 0; if (w) { const dl = rp.morphs[dic[nm]]; for (let j = 0; j < pos.length; j++) pos[j] += dl[j] * w; } });
-            const med = medirTronco(pos, corpo.geometry.index.array);
+            const med = medirTronco(pos, corpo.geometry.index.array, cal.niveis);
             let ajustou = false; if ((globalThis as { __AVATAR_DEBUG?: boolean }).__AVATAR_DEBUG) console.warn('avatar-loop', it, JSON.stringify(med), JSON.stringify(corr));
             for (const k of ['busto', 'cintura', 'quadril'] as const) {
               const alvo = pendente.m[k];
@@ -217,8 +217,14 @@ export function CenaGLB({ largura, altura, giro, incl, alturaCm, medidas, peleRg
               const corpo = meshes.find((m) => (m.material as MeshStandardMaterial).name === 'pele'); if (!corpo) return {};
               const rp = reps.get(corpo)!, dic = corpo.morphTargetDictionary ?? {}, pos = new Float32Array(rp.pos);
               Object.keys(dic).forEach((nm) => { const w = pesosMorph ? pesosMorph[nm] ?? 0 : corpo.morphTargetInfluences?.[dic[nm]] ?? 0; if (w) { const dl = rp.morphs[dic[nm]]; for (let j = 0; j < pos.length; j++) pos[j] += dl[j] * w; } });
-              const m = medirTronco(pos, corpo.geometry.index!.array), esc = (pendente?.a ?? 165) / 165;
+              const m = medirTronco(pos, corpo.geometry.index!.array, cal?.niveis), esc = (pendente?.a ?? 165) / 165;
               return { busto: +(m.busto * esc).toFixed(1), cintura: +(m.cintura * esc).toFixed(1), quadril: +(m.quadril * esc).toFixed(1) };
+            },
+            fatia: (pesosMorph: Record<string, number>, y: number, xm: number) => {
+              const corpo = meshes.find((m) => (m.material as MeshStandardMaterial).name === 'pele'); if (!corpo) return 0;
+              const rp = reps.get(corpo)!, dic = corpo.morphTargetDictionary ?? {}, pos = new Float32Array(rp.pos);
+              Object.keys(dic).forEach((nm) => { const w = pesosMorph[nm] ?? 0; if (w) { const dl = rp.morphs[dic[nm]]; for (let j = 0; j < pos.length; j++) pos[j] += dl[j] * w; } });
+              return perimetroNaAltura(pos, corpo.geometry.index!.array, y, xm) * 100;
             },
           };
         }

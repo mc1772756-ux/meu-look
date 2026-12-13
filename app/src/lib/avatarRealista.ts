@@ -6,6 +6,8 @@ export type Calibracao = {
   altura_cm: number; calibracao: Partial<Record<'busto' | 'cintura' | 'quadril' | 'pescoco' | 'ombros', [number, number, number]>>;
   /** Medido na malha pronta (cm com o peso do morph em `w`); quando existe, vale mais que `calibracao` para busto, cintura e quadril. */
   tabelas?: { w: number[]; busto: number[]; cintura: number[]; quadril: number[] };
+  /** Onde medir busto, cintura e quadril neste modelo (padrão: Reom). */
+  niveis?: Niveis;
 };
 export type MedidasAvatar = { busto?: number; cintura?: number; quadril?: number; pescoco?: number; ombros?: number };
 export const MORPH_MAX = 1.7; // além de ±1 extrapola em linha reta (cintura de 78 cm precisa disso)
@@ -51,7 +53,7 @@ export function influencias(cal: Calibracao, m: MedidasAvatar, alturaCm: number,
  * Pode passar de 1 (a textura base é mais escura que os tons claros).
  */
 const MED_BASE = [206, 160, 131], TOM_I = [247, 226, 201];
-export const AJUSTE: number[][] = [[1.38, 1.63, 1.64], [1.32, 1.53, 1.47], [1.23, 1.46, 1.42], [0.99, 1, 1], [0.93, 1.08, 1.07], [1.01, 1.05, 0.95]];
+export const AJUSTE: number[][] = [[1.52, 1.72, 1.66], [1.36, 1.53, 1.38], [1.22, 1.4, 1.29], [0.925, 0.9, 0.85], [0.8, 0.87, 0.825], [0.45, 0.44, 0.34]];
 export function ganhoDePele(rgb: number[], indice: number): [number, number, number] {
   const aj = AJUSTE[indice] ?? [1, 1, 1];
   const g = [0, 1, 2].map((i) => {
@@ -87,15 +89,19 @@ export function perimetroNaAltura(pos: Float32Array, idx: ArrayLike<number>, y0:
   return per;
 }
 
+/** Faixas de altura (m, no modelo de 165 cm) e meia-largura máxima (m) onde se mede busto (máx), cintura (mín) e quadril (máx). */
+export type Niveis = { busto: [number, number]; cintura: [number, number]; quadril: [number, number]; xm: { busto: number; cintura: number; quadril: number } };
+export const NIVEIS_PADRAO: Niveis = { busto: [1.19, 1.27], cintura: [1.03, 1.15], quadril: [0.74, 0.92], xm: { busto: 0.17, cintura: 0.24, quadril: 0.3 } };
+
 /**
- * Busto (máximo entre 1,16 e 1,20 m), cintura (mínimo entre 0,97 e 1,09 m) e quadril (máximo entre 0,72 e 0,90 m), em cm do
- * modelo de 165 cm, medidos na malha de repouso (A-pose) com os morphs aplicados. O corte em |x| deixa os braços de fora.
+ * Busto, cintura e quadril em cm do modelo de 165 cm, medidos na malha de repouso com os morphs aplicados
+ * (casca convexa da fatia exata; o corte em |x| deixa os braços de fora).
  */
-export function medirTronco(pos: Float32Array, idx: ArrayLike<number>): { busto: number; cintura: number; quadril: number } {
+export function medirTronco(pos: Float32Array, idx: ArrayLike<number>, niv: Niveis = NIVEIS_PADRAO): { busto: number; cintura: number; quadril: number } {
   const per = (y: number, xm: number) => perimetroNaAltura(pos, idx, y, xm) * 100;
   let busto = 0, cintura = Infinity, quadril = 0;
-  for (let y = 1.16; y <= 1.2 + 1e-6; y += 0.01) busto = Math.max(busto, per(y, 0.175));
-  for (let y = 0.97; y <= 1.09 + 1e-6; y += 0.01) { const p = per(y, 0.24); if (p > 0) cintura = Math.min(cintura, p); }
-  for (let y = 0.72; y <= 0.9 + 1e-6; y += 0.01) quadril = Math.max(quadril, per(y, 0.3));
+  for (let y = niv.busto[0]; y <= niv.busto[1] + 1e-6; y += 0.01) busto = Math.max(busto, per(y, niv.xm.busto));
+  for (let y = niv.cintura[0]; y <= niv.cintura[1] + 1e-6; y += 0.01) { const p = per(y, niv.xm.cintura); if (p > 0) cintura = Math.min(cintura, p); }
+  for (let y = niv.quadril[0]; y <= niv.quadril[1] + 1e-6; y += 0.01) quadril = Math.max(quadril, per(y, niv.xm.quadril));
   return { busto, cintura: Number.isFinite(cintura) ? cintura : 0, quadril };
 }
