@@ -218,7 +218,7 @@ export function fatorMembros(peso?: number, alturaCm?: number): Membros {
 export function doCorpo(c: { alturaCm: number; aneis: { y: number; e: { cx: number }[] }[]; bracos?: { y: number; e: { cx: number }[] }[][] }): DoCorpo {
   const r: DoCorpo = {};
   const ang = (a: { y: number; e: { cx: number }[] }[] | undefined) => {
-    if (!a || a.length < 2) return undefined;
+    if (!a || a.length < 2 || !a[0].e.length || !a[a.length - 1].e.length) return undefined;
     const p = a[0], q = a[a.length - 1], dy = p.y - q.y;
     if (dy < 15) return undefined;
     return Math.max(0, Math.min(rad(95), Math.atan2(Math.abs(q.e[0].cx - p.e[0].cx), dy)));

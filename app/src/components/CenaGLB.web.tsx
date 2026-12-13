@@ -80,6 +80,7 @@ export function CenaGLB({ largura, altura, giro, incl, alturaCm, medidas, peleRg
         const chao = Number.isFinite(minY) ? minY : 0;
         const k = alt / 165;
         modelo.position.y = -chao * k + (modelo.userData.baseY ?? 0);
+        cadeira.children.forEach((c) => { const b = c as Mesh; b.geometry.dispose(); (b.material as MeshStandardMaterial).dispose(); });
         cadeira.clear();
         if (pn === 'sentada') {
           const mat = new MeshStandardMaterial({ color: 0xcdb9a6, roughness: 0.7 });
@@ -150,6 +151,7 @@ export function CenaGLB({ largura, altura, giro, incl, alturaCm, medidas, peleRg
               mat.dispose();
             }
           });
+          cadeira.children.forEach((c) => { const b = c as Mesh; b.geometry.dispose(); (b.material as MeshStandardMaterial).dispose(); });
           cena.environment?.dispose(); pm.dispose(); r.dispose();
         },
         aplicar: (m, a, rgb, tom) => { pendente = { m, a, rgb, tom }; aplicar(); desenhar(); },
