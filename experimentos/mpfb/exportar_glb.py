@@ -36,7 +36,7 @@ bpy.ops.mesh.delete(type='VERT')
 bpy.ops.object.mode_set(mode='OBJECT')
 print('VERTICES corpo',len(h.data.vertices))
 # roupas: nascem da malha do corpo (corte limpo + casca de 7 mm), então não atravessam a pele em nenhum morph
-sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0,'/home/user/scripts')
+sys.path.insert(0,'/home/user/scripts'); sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import roupa as R
 for o in list(bpy.data.objects):          # descarta o top/legging originais do asset
     if o.type=='MESH' and 'sportsuit' in o.name: bpy.data.objects.remove(o)
