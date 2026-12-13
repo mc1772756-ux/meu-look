@@ -188,7 +188,7 @@ def construir(p, destino):
         for n in m.node_tree.nodes:
             if n.type=='TEX_IMAGE' and n.image and 'diffuse' in n.image.name.lower():
                 n.image=bpy.data.images.load(cam)
-    for sub,fn,t in [('eyes','low-poly.mhclo','Eyes'),('eyebrows','eyebrow001.mhclo','Eyebrows'),('eyelashes','eyelashes01.mhclo','Eyelashes'),('hair',p.get('cabelo','long01')+'.mhclo','Hair'),('clothes','female_sportsuit01.mhclo','Clothes')]:
+    for sub,fn,t in [('eyes','low-poly.mhclo','Eyes'),('eyebrows',os.environ.get('SOBRANCELHA','eyebrow007')+'.mhclo','Eyebrows'),('eyelashes','eyelashes01.mhclo','Eyelashes'),('hair',p.get('cabelo','long01')+'.mhclo','Hair'),('clothes','female_sportsuit01.mhclo','Clothes')]:
         HumanService.add_mhclo_asset(f(fn,sub),h,asset_type=t)
     for o in bpy.data.objects:
         pass  # acessórios são filhos do corpo e herdam a escala (escalar de novo duplicava: olhos 4 cm acima das órbitas)
