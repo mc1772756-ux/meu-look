@@ -68,6 +68,7 @@ export function CenaGLB({ largura, altura, giro, incl, alturaCm, medidas, peleRg
       let g = 0, i = 0, w = largura, h = altura, cal: Calibracao | null = null;
       let pendente: { m: MedidasAvatar; a: number; rgb?: number[]; tom?: number } | null = null;
       const meshes: Mesh[] = [];
+      let poros: CanvasTexture | undefined;
       let cabeloAtual: number[] | undefined;
       type Rep = { pos: Float32Array; nor: Float32Array; morphs: Float32Array[]; pesos: Pesos };
       const reps = new Map<Mesh, Rep>();
@@ -195,8 +196,8 @@ export function CenaGLB({ largura, altura, giro, incl, alturaCm, medidas, peleRg
               // pele menos de plástico: reflexo suave nas bordas (sheen quente, no lugar do espalhamento sob a pele) e poros em relevo
               const fis = new MeshPhysicalMaterial({ map: mat.map, color: mat.color, side: mat.side, metalness: 0, envMapIntensity: 0.8 });
               fis.name = 'pele'; fis.roughness = 0.6; fis.sheen = 0.7; fis.sheenRoughness = 0.5; fis.sheenColor = new Color(1, 0.62, 0.52);
-              fis.bumpMap = texturaPoros(); fis.bumpScale = 0.6;
-              m.material = fis;
+              fis.bumpMap = poros ??= texturaPoros(); fis.bumpScale = 0.6;
+              m.material = fis; mat.dispose();
             }
             if (mat.name === 'roupa') {
               // tecido: brilho felpudo nas bordas, sem o aspecto de casca dura

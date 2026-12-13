@@ -56,7 +56,7 @@ export default function MeuCorpo() {
       )}
       {AVATAR_REALISTA_DISPONIVEL && !realista && (
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Text style={s.legenda}>Sem WebGL neste aparelho: usando o avatar simples.</Text>
+          <Text style={s.legenda}>Não foi possível abrir o avatar realista (sem WebGL ou sem rede): usando o simples.</Text>
           <Chip titulo="Tentar o realista" ativo={false} onPress={() => setRealista(true)} testID="avatar-realista-chip" />
         </View>
       )}
