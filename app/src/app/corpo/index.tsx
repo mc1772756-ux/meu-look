@@ -6,7 +6,10 @@ import { medidas, type Corpo } from '../../lib/corpo';
 import { cabeloDoPerfil, peleDoPerfil } from '../../lib/aparencia';
 import { sugerirBiotipo } from '../../lib/perfil';
 import { Corpo3D } from '../../components/Corpo3D';
-import { Botao, Cartao, Secao, Vazio, confirmar, cor, s } from '../../components/ui';
+import { AvatarRealista } from '../../components/AvatarRealista';
+import { AVATAR_REALISTA_DISPONIVEL } from '../../components/CenaGLB';
+import { TONS_PELE } from '../../lib/aparencia';
+import { Botao, Chip, Cartao, Secao, Vazio, confirmar, cor, s } from '../../components/ui';
 
 export default function MeuCorpo() {
   const { width, height } = useWindowDimensions();
@@ -14,10 +17,12 @@ export default function MeuCorpo() {
   const [biotipo, setBiotipo] = useState<string | undefined>();
   const [aparencia, setAparencia] = useState<{ pele?: number[]; cabelo?: number[] }>({});
   const [verFotos, setVerFotos] = useState(false);
+  const [realista, setRealista] = useState(AVATAR_REALISTA_DISPONIVEL);
+  const [digitadas, setDigitadas] = useState<{ busto?: number; cintura?: number; quadril?: number; tom?: number }>({});
 
   useFocusEffect(useCallback(() => {
     lerCorpo().then(setSalvo);
-    lerPerfil().then((p) => { setBiotipo(p.biotipo); setAparencia({ pele: peleDoPerfil(p), cabelo: cabeloDoPerfil(p) }); });
+    lerPerfil().then((p) => { setDigitadas({ busto: p.busto, cintura: p.cintura, quadril: p.quadril, tom: p.tomPele }); setBiotipo(p.biotipo); setAparencia({ pele: peleDoPerfil(p), cabelo: cabeloDoPerfil(p) }); });
   }, []));
 
   if (salvo === undefined) return <View style={s.tela}><ActivityIndicator color={cor.rosa} style={{ marginTop: 40 }} /></View>;
@@ -38,7 +43,20 @@ export default function MeuCorpo() {
 
   return (
     <ScrollView style={s.tela} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40, alignItems: 'center' }}>
-      <Corpo3D corpo={corpo} largura={lw} altura={lh} pele={aparencia.pele} cabelo={aparencia.cabelo} />
+      {realista ? (
+        <AvatarRealista largura={lw} altura={lh} alturaCm={salvo.alturaCm}
+          medidas={{ busto: digitadas.busto ?? m.busto, cintura: digitadas.cintura ?? m.cintura, quadril: digitadas.quadril ?? m.quadril }}
+          peleRgb={typeof digitadas.tom === 'number' ? TONS_PELE[digitadas.tom]?.rgb : undefined} tomIndice={digitadas.tom}
+          aoFalhar={() => setRealista(false)} />
+      ) : (
+        <Corpo3D corpo={corpo} largura={lw} altura={lh} pele={aparencia.pele} cabelo={aparencia.cabelo} />
+      )}
+      {AVATAR_REALISTA_DISPONIVEL && (
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Chip titulo="Realista" ativo={realista} onPress={() => setRealista(true)} testID="avatar-realista-chip" />
+          <Chip titulo="Simples (com poses)" ativo={!realista} onPress={() => setRealista(false)} />
+        </View>
+      )}
       <Cartao style={{ width: lw, gap: 10 }}>
         <Secao>Medidas estimadas</Secao>
         <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>

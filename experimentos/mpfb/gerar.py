@@ -126,11 +126,30 @@ def reduzir_roupa(h):
     for o in bpy.data.objects:
         if o.type=='MESH' and 'sportsuit' in o.name:
             bm=bmesh.new(); bm.from_mesh(o.data)
-            ap=[]
-            for v in bm.verts:
-                z=(v.co.z-zmin)/H
-                if z>0.745 or z<0.40 or (0.62<z and abs(v.co.x)>0.17): ap.append(v)
-            bmesh.ops.delete(bm,geom=ap,context='VERTS')
+            # ilhas (top e legging são partes separadas)
+            vistos=set(); ilhas=[]
+            for v0 in bm.verts:
+                if v0 in vistos: continue
+                pilha=[v0]; vistos.add(v0); ilha=[]
+                while pilha:
+                    v=pilha.pop(); ilha.append(v)
+                    for e in v.link_edges:
+                        w=e.other_vert(v)
+                        if w not in vistos: vistos.add(w); pilha.append(w)
+                ilhas.append(ilha)
+            def corta(ilha,co,no,fora):
+                ilha=[v for v in ilha if v.is_valid]
+                geom=ilha+list({e for v in ilha for e in v.link_edges})+list({f for v in ilha for f in v.link_faces})
+                bmesh.ops.bisect_plane(bm,geom=geom,plane_co=co,plane_no=no,clear_outer=fora,clear_inner=not fora)
+                return [v for v in ilha if v.is_valid]
+            for ilha in ilhas:
+                if not ilha or not all(v.is_valid for v in ilha): continue
+                zm=sum((v.co.z-zmin)/H for v in ilha)/len(ilha)
+                if zm>0.55:   # top: vira top curto sem mangas
+                    for sinal in (1,-1): ilha=corta(ilha,Vector((sinal*0.165,0,0)),Vector((sinal,0,0)),True)
+                    ilha=corta(ilha,Vector((0,0,zmin+0.745*H)),Vector((0,0,1)),True)
+                else:         # legging vira short
+                    corta(ilha,Vector((0,0,zmin+0.40*H)),Vector((0,0,1)),False)
             bm.to_mesh(o.data); bm.free()
 
 def construir(p, destino):

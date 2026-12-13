@@ -13,3 +13,8 @@ Uso: `python3 gerar.py '{"altura":165,"busto":84,"cintura":78,"quadril":98,"tom"
 Limites conhecidos: a cintura do alvo MPFB vai de ~57 a ~75 cm (macro peso 0,6); o rosto dos tons I–II fica claro demais;
 músculos e ossos ainda não têm relevo próprio; falta exportar GLB e carregar no app.
 Caminhos do script são do ambiente de teste (/home/user/...).
+
+## GLB do app
+`exportar_glb.py` gera `app/public/avatar/avatar.glb` (corpo + olhos + cabelo + top/short, com morph targets de busto,
+cintura e quadril) e `calibracao.json` (cm medidos com peso −1, 0 e +1). O app (web) lê os dois em `CenaGLB.web.tsx`
+e converte as medidas da pessoa em pesos dos morphs (`lib/avatarRealista.ts`). O tom de pele é a cor que multiplica a textura base.
