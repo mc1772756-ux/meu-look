@@ -194,24 +194,25 @@ def construir(p, destino):
     return h
 
 p_res=1
-def render(prefixo, vistas, cam_dist=5.0):
+def render(prefixo, vistas, cam_dist=5.0, alvoz=0.85, lens=85, res=None, luzk=1.0, mundo=0.9):
     sc=bpy.context.scene
     sc.render.engine='CYCLES'; sc.cycles.samples=64; sc.cycles.device='CPU'
     sc.render.resolution_x=int(520*p_res); sc.render.resolution_y=int(900*p_res)
+    if res: sc.render.resolution_x,sc.render.resolution_y=res
     w=bpy.data.worlds.new('w'); w.use_nodes=True
-    w.node_tree.nodes['Background'].inputs[0].default_value=(0.93,0.9,0.88,1); w.node_tree.nodes['Background'].inputs[1].default_value=0.9; sc.world=w
+    w.node_tree.nodes['Background'].inputs[0].default_value=(0.93,0.9,0.88,1); w.node_tree.nodes['Background'].inputs[1].default_value=mundo; sc.world=w
     def luz(loc,e):
         l=bpy.data.lights.new('l','AREA'); l.energy=e; l.size=2
         o=bpy.data.objects.new('l',l); bpy.context.collection.objects.link(o); o.location=loc; o.visible_camera=False
         o.rotation_euler=(Vector((0,0,0.9))-Vector(loc)).to_track_quat('-Z','Y').to_euler()
-    luz((-2.5,-2.5,2.2),700); luz((2.5,-2,1.5),250); luz((0,3,2.5),300)
-    cam=bpy.data.cameras.new('c'); cam.lens=85; cam.clip_end=100
+    luz((-2.5,-2.5,2.2),700*luzk); luz((2.5,-2,1.5),250*luzk); luz((0,3,2.5),300*luzk)
+    cam=bpy.data.cameras.new('c'); cam.lens=lens; cam.clip_end=100
     co=bpy.data.objects.new('c',cam); bpy.context.collection.objects.link(co); sc.camera=co
     for o in bpy.data.objects:
         if o.type=='MESH':
             m=o.modifiers.new('s','SUBSURF'); m.levels=1; m.render_levels=2
     for vista,loc in vistas:
-        co.location=loc; co.rotation_euler=(Vector((0,0,0.85))-Vector(loc)).to_track_quat('-Z','Y').to_euler()
+        co.location=loc; co.rotation_euler=(Vector((0,0,alvoz))-Vector(loc)).to_track_quat('-Z','Y').to_euler()
         sc.render.filepath=f'{prefixo}_{vista}.png'; bpy.ops.render.render(write_still=True)
 
 if __name__=='__main__':

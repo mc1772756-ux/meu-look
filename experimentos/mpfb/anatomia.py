@@ -112,6 +112,51 @@ def aplicar(h, forca=1.0, nome='anatomia'):
                     add(i,0.0045,_g((abs(p.x)-0.09)/0.03)*_g((zf-0.76)/0.025)*f)                    # espinha da escápula
                     add(i,0.0050,_g((abs(p.x)-0.07)/0.05)*_g((zf-0.66)/0.07)*f)                     # eretores/dorsal
                     add(i,0.0045,_g((abs(p.x)-0.07)/0.03)*_g((zf-0.535)/0.014)*f)                    # covinhas/sacro
+
+    # ---------------- pescoço em camadas: laringe, traqueia, esternocleidomastoideo, trapézio, vértebra C7 ----------------
+    ne=J('neck'); he=J('head')
+    if ne is not None and he is not None:
+        zn=ne.z; zh=he.z
+        z0=zn-0.055               # fúrcula esternal
+        def seg(p,a,b):
+            ab=b-a; t=max(0,min(1,(p-a).dot(ab)/ab.length_squared)); return (p-(a+ab*t)).length,t
+        GP=2.2
+        pesc=[]
+        def addn(i,amp,w):
+            add(i,amp*GP,w*_s(zn+0.055-co[i].z,0,0.014))   # some antes do queixo
+            if i not in pesc: pesc.append(i)
+        yf=ne.y-0.060             # frente do pescoço (aprox.)
+        for i in corpo:
+            p=co[i]; n=nor[i]
+            if p.z<z0-0.03 or p.z>zh-0.03 or abs(p.x)>0.19: continue
+            zf2=p.z
+            fr=_s(n.dot(FRENTE),0.2,0.7); bk=_s(n.dot(COSTAS),0.2,0.7)
+            ax=abs(p.x)
+            if ax<0.075 and p.y<ne.y+0.01 and zf2>z0-0.01:
+                addn(i,0.0042,_g(p.x/0.011)*_g((zf2-(zn+0.022))/0.015)*fr)             # cartilagem tireoide (pomo de adão)
+                addn(i,0.0018,_g(p.x/0.008)*_g((zf2-(zn+0.003))/0.007)*fr)             # cricoide
+                addn(i,0.0020,_g(p.x/0.0085)*_s(zn-zf2,-0.012,0.010)*_s(zf2,z0,z0+0.012)*fr
+                    *(0.7+0.3*math.cos((zf2-zn)*2*math.pi/0.0105)))                   # traqueia com anéis
+                addn(i,0.0028,_g(p.x/0.026)*_g((zf2-(zn+0.044))/0.007)*fr)             # osso hioide
+                addn(i,-0.0045,_g(p.x/0.013)*_g((zf2-(z0+0.004))/0.008)*fr)            # fúrcula esternal
+            for lado in (1,-1):
+                if p.x*lado<0: continue
+                A=Vector((lado*0.058,ne.y+0.022,zn+0.075))      # mastoide
+                Bs=Vector((lado*0.014,yf+0.012,z0+0.004))       # manúbrio
+                Bc=Vector((lado*0.046,yf+0.018,z0+0.008))       # extremo medial da clavícula
+                for B,amp in ((Bs,0.0050),(Bc,0.0036)):
+                    dist,t=seg(p,A,B)
+                    w=_g(dist/0.0105)*_s(n.dot(Vector((0,-0.6,0))+Vector((lado,0,0))*0.8)+0.2,0.05,0.7)
+                    addn(i,amp,w*(0.75+0.25*math.sin(t*math.pi)))
+                addn(i,-0.0022,_g((ax-0.033)/0.011)*_g((zf2-(zn+0.01))/0.03)*fr)         # trígono anterior
+                Ta=Vector((lado*0.045,ne.y+0.025,zn+0.01)); Tb=Vector((lado*0.15,ne.y+0.01,zn-0.045))
+                dist,t=seg(p,Ta,Tb)
+                addn(i,0.0030,_g(dist/0.018)*_s(n.z,0.25,0.8))                           # trapézio
+                addn(i,0.0030,_g((ax-0.024)/0.011)*_g((zf2-(zn+0.01))/0.05)*bk)          # esplênio/trapézio posterior
+            addn(i,-0.0030,_g(p.x/0.007)*_g((zf2-(zn+0.045))/0.025)*bk)                  # sulco nucal
+            addn(i,0.0045,_g(p.x/0.014)*_g((zf2-(zn-0.020))/0.014)*bk)                   # C7
+        for i in pesc:
+            if d[i].length>0.011: d[i]*=0.011/d[i].length   # limite 11 mm: nada de cachecol
     key=h.shape_key_add(name=nome,from_mix=False)
     base=h.data.shape_keys.key_blocks[0]
     for i in range(len(co)):

@@ -35,29 +35,39 @@ bpy.ops.mesh.select_all(action='INVERT')
 bpy.ops.mesh.delete(type='VERT')
 bpy.ops.object.mode_set(mode='OBJECT')
 print('VERTICES corpo',len(h.data.vertices))
-# roupas: morphs por vizinho mais próximo do corpo
-from mathutils.kdtree import KDTree
-basis=h.data.shape_keys.key_blocks[0]
-mix=[Vector(v.co) for v in h.data.vertices]
-kd=KDTree(len(mix))
-for i,c in enumerate(mix): kd.insert(c,i)
-kd.balance()
+# roupas: nascem da malha do corpo (corte limpo + casca de 7 mm), então não atravessam a pele em nenhum morph
+sys.path.insert(0,os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0,'/home/user/scripts')
+import roupa as R
+for o in list(bpy.data.objects):          # descarta o top/legging originais do asset
+    if o.type=='MESH' and 'sportsuit' in o.name: bpy.data.objects.remove(o)
+me=h.data; kbs=me.shape_keys.key_blocks; basis=kbs[0]
+co0=[Vector(v.co) for v in me.vertices]
+chaves0=[f'{n}-{s}' for n in PARES.values() for s in ('decr','incr')]
+for kb in list(kbs)[1:]:                  # todos os morphs ativos (músculos, anatomia): a roupa parte do corpo como ele aparece
+    if kb.mute or kb.value==0 or kb.name in chaves0: continue
+    for i in range(len(co0)): co0[i]=co0[i]+(kb.data[i].co-basis.data[i].co)*kb.value
+me.calc_loop_triangles()
+tris=[tuple(t.vertices) for t in me.loop_triangles]
+nor0=R._normais(co0,tris)
+zs=[c.z for c in co0]; zmin,zmax=min(zs),max(zs); H=zmax-zmin
+Z=lambda fr: zmin+fr*H
+def smin(*a): return min(a)
+# top: faixa do busto ao peito + alças sobre os ombros
+f_top=[]
+for c in co0:
+    faixa=smin(c.z-Z(0.655), Z(0.775)-c.z, 0.150-abs(c.x))
+    alca=smin(0.017-abs(abs(c.x)-0.088), c.z-Z(0.75), Z(0.84)-c.z) if c.z>Z(0.72) else -1
+    f_top.append(max(faixa,alca))
+f_short=[smin(c.z-Z(0.405), Z(0.548)-c.z, 0.215-abs(c.x)) for c in co0]
+extra=R.protuberancia(co0,tris,nor0)
+print('PROT max mm',max(extra)*1000)
 chaves=[f'{n}-{s}' for n in PARES.values() for s in ('decr','incr')]
-for o in list(bpy.data.objects):
-    if o.type!='MESH' or o is h: continue
-    o.scale=(1,1,1)
-    if 'sportsuit' in o.name:
-        # a roupa fica 6 mm acima da pele (senão o corpo atravessa o tecido nos morphs)
-        o.data.calc_normals() if hasattr(o.data,'calc_normals') else None
-        for v in o.data.vertices: v.co=v.co+v.normal*0.006
-        o.shape_key_add(name='Basis')
-        for ch in chaves:
-            kb=h.data.shape_keys.key_blocks.get(ch)
-            if kb is None: continue
-            sk=o.shape_key_add(name=ch)
-            for v in o.data.vertices:
-                _,i,_=kd.find(v.co)
-                sk.data[v.index].co=v.co+(kb.data[i].co-basis.data[i].co)*1.12
+m_top=mat('top',cor=(0.35,0.45,0.75),rough=0.8) if False else None
+pecas=[]
+for nome,f in (('top',f_top),('short',f_short)):
+    ob,orig2,n=R.casca(nome,h,co0,nor0,tris,f,off=(0.011 if nome=='top' else 0.007),esp=0.003,extra=extra)
+    R.morphs(ob,orig2,h,chaves); pecas.append(ob)
+    print('ROUPA',nome,len(ob.data.vertices),'verts')
 for o in bpy.data.objects:
     if o.type=='MESH': o.modifiers.clear() if o.type=='MESH' else None
 h.scale=(1,1,1)
@@ -83,7 +93,8 @@ for o in bpy.data.objects:
     if 'low-poly' in n: trocar(o,mat('olho',imagem=img('/home/user/assets_mh/sys/eyes/materials/brown_eye.png','olho',256),rough=0.2))
     elif 'eyebrow' in n or 'eyelash' in n: trocar(o,mat('sobrancelha',cor=(0.08,0.05,0.035)))
     elif 'ponytail' in n or 'hair' in n or 'long01' in n: trocar(o,mat('cabelo',cor=(0.25,0.14,0.07),rough=0.45))
-    elif 'sportsuit' in n: trocar(o,mat('roupa',cor=(0.35,0.45,0.75),rough=0.8))
+    elif n=='top': trocar(o,mat('roupa',cor=(0.35,0.45,0.75),rough=0.8))
+    elif n=='short': trocar(o,mat('roupa',cor=(0.28,0.33,0.52),rough=0.8))
 bpy.ops.export_scene.gltf(filepath=SAIDA+'/avatar.glb',export_format='GLB',export_morph=True,export_apply=False,
     export_image_format='JPEG',export_yup=True,export_materials='EXPORT')
 print('GLB',os.path.getsize(SAIDA+'/avatar.glb')/1e6,'MB')
