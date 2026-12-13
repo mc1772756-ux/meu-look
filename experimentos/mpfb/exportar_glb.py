@@ -7,7 +7,7 @@ import bpy, bmesh
 from mathutils import Vector
 SAIDA='/home/user/fotos/glb'
 os.makedirs(SAIDA,exist_ok=True)
-P=dict(altura=165,tom=0,musculo=0.55,peso_macro=0.5,anatomia=1.6,roupa='minima',cabelo='ponytail01',
+P=dict(altura=165,tom=0,musculo=0.55,peso_macro=0.6,anatomia=1.6,roupa='minima',cabelo='ponytail01',
   musculos={"upperarm":0.5,"lowerarm":0.4,"upperleg":0.4,"lowerleg":0.5,"upperarm-shoulder":0.5,"dorsi":0.4,"pectoral":0.2})
 h=construir(P,SAIDA+'/tex')
 # cria os pares de medidas (valor 0) e calibra: medida em cm com peso -1, 0, +1
