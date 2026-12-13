@@ -5,7 +5,7 @@ import {
   OrthographicCamera, PCFSoftShadowMap, PMREMGenerator, Scene, SRGBColorSpace, WebGLRenderer,
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import type { Malha } from './corpo';
+import type { Malha } from './malha';
 
 export type Cena = {
   /** troca a malha (já na pose e vestida) */

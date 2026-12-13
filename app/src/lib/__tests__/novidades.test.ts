@@ -2,7 +2,7 @@ import type { Peca } from '../armazenamento';
 import { avaliarLook, sugerirLooks } from '../sugestoes';
 import { classificarPele, estimarPele, paletaDe, peleDeHex, notaDaCor } from '../paleta';
 import { diasEntre, pecasParadas, repeticao, ultimoUso, type Uso } from '../usos';
-import { medirSilhueta, segmentarPessoa } from '../corpo';
+import { medirSilhueta, segmentarPessoa } from '../silhueta';
 
 let n = 0;
 const peca = (categoria: Peca['categoria'], tipo: string, cor: string, extra: Partial<Peca> = {}): Peca =>

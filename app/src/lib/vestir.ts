@@ -6,7 +6,8 @@
  * Tudo é código puro, para ser testado; a tela só desenha.
  */
 import { cascar, type Saida } from './casca';
-import { normaisDosVertices, type Corpo, type Elipse, type Malha } from './corpo';
+import { normaisDosVertices, type Malha } from './malha';
+import { type Corpo, type Elipse } from './corpo';
 import type { Pixels } from './recorte';
 
 export type Textura = { px: Pixels; w: number; h: number };

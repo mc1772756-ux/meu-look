@@ -1,4 +1,6 @@
-import { POSES, gerarMalha, medirSilhueta, montarCorpo, posar, projetar, segmentarPessoa, type Pose, type Silhueta } from '../corpo';
+import { POSES, medirSilhueta, segmentarPessoa, type Pose, type Silhueta } from '../silhueta';
+import { gerarMalha, posar, projetar } from '../malha';
+import { montarCorpo } from '../corpo';
 import { moldeDe, vestir, type PecaVestir } from '../vestir';
 import { borrar, fotoSintetica } from './sinteticos';
 

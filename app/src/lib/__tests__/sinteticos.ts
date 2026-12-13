@@ -1,5 +1,5 @@
 /** Fotos sintéticas de um corpo com medidas conhecidas (usadas nos testes). */
-import type { Pose } from '../corpo';
+import type { Pose } from '../silhueta';
 
 /** Meia-largura e meia-profundidade (fração da altura) em função de t (0 = cabeça, 1 = pés). */
 export function forma(t: number): { rx: number; rz: number; pernas: boolean; afast: number } {

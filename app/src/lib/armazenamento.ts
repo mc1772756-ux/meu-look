@@ -1,13 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { novoId } from './camadas';
-import { GRUPOS, normalizarClassificacao, type Grupo } from './guardaRoupa';
+import { normalizarClassificacao, type Grupo } from './guardaRoupa';
 import type { Nota, Registro } from './gosto';
 import type { Pele } from './paleta';
 import type { Uso } from './usos';
 
-/** Grupos do guarda-roupa (nome mantido por compatibilidade). */
-export const CATEGORIAS = GRUPOS;
 export type Categoria = Grupo;
 
 export type Peca = {
@@ -170,8 +168,7 @@ async function adicionarCombinacaoInt(c: Omit<Combinacao, 'id' | 'criadaEm'>): P
   await registrarGostoInt({ pecas: nova.pecas, nota: nova.nota ?? 0, salvo: true, ocasiao: nova.ocasiao, combinacao: nova.id, foto: !!nova.foto });
   return nova;
 }
-/** Atualiza uma combinação e o que o app aprende com ela (nota e foto). */
-/** Devolve false se a combinação não existe mais (foi apagada em outra tela). */
+/** Atualiza uma combinação e o que o app aprende com ela (nota e foto). Devolve false se a combinação não existe mais (foi apagada em outra tela). */
 export const atualizarCombinacao = (id: string, m: Partial<Pick<Combinacao, 'pecas' | 'nota' | 'foto' | 'ocasiao' | 'estilo'>>): Promise<boolean> => exclusivo(() => atualizarCombinacaoInt(id, m));
 async function atualizarCombinacaoInt(id: string, m: Partial<Pick<Combinacao, 'pecas' | 'nota' | 'foto' | 'ocasiao' | 'estilo'>>): Promise<boolean> {
   const todas = await listarCombinacoes();
@@ -237,7 +234,7 @@ export type Perfil = {
   pele?: Pele;
 };
 export const lerPerfil = async (): Promise<Perfil> => (await lerObjeto<Perfil>(CHAVES.perfil)) ?? {};
-export const salvarPerfil = (p: Perfil) => gravar(CHAVES.perfil, p);
+export const salvarPerfil = (p: Perfil): Promise<void> => exclusivo(() => gravar(CHAVES.perfil, p));
 
 /** Último aviso de atualização que a pessoa já viu (0 = nenhum). */
 export async function lerNovidadeVista(): Promise<number> {
@@ -253,19 +250,22 @@ export async function lerCorpo(): Promise<CorpoSalvo | null> {
   const dados = c?.dados as { aneis?: unknown } | undefined;
   return c && Array.isArray(c.fotos) && Array.isArray(dados?.aneis) ? c : null;
 }
-export async function salvarCorpo(c: CorpoSalvo): Promise<void> {
+export const salvarCorpo = (c: CorpoSalvo): Promise<void> => exclusivo(() => salvarCorpoInt(c));
+async function salvarCorpoInt(c: CorpoSalvo): Promise<void> {
   const antigo = await lerCorpo();
   await gravar(CHAVES.corpo, c);
   for (const u of antigo?.fotos ?? []) if (!c.fotos.includes(u)) await apagarImagem(u);
 }
 /** Apaga só as fotos; o avatar e as medidas ficam. */
-export async function apagarFotosDoCorpo(): Promise<void> {
+export const apagarFotosDoCorpo = (): Promise<void> => exclusivo(apagarFotosDoCorpoInt);
+async function apagarFotosDoCorpoInt(): Promise<void> {
   const c = await lerCorpo();
   if (!c) return;
   await gravar(CHAVES.corpo, { ...c, qtdFotos: c.qtdFotos ?? c.fotos.length, fotos: [] });
   for (const u of c.fotos) await apagarImagem(u);
 }
-export async function apagarCorpo(): Promise<void> {
+export const apagarCorpo = (): Promise<void> => exclusivo(apagarCorpoInt);
+async function apagarCorpoInt(): Promise<void> {
   const antigo = await lerCorpo();
   await AsyncStorage.removeItem(CHAVES.corpo);
   for (const u of antigo?.fotos ?? []) await apagarImagem(u);

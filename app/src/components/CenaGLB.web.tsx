@@ -38,6 +38,7 @@ export function CenaGLB({ largura, altura, giro, incl, alturaCm, medidas, peleRg
       const contra = new DirectionalLight(0xffe8e0, 0.9); contra.position.set(1, 1.5, -2.5); cena.add(contra);
       const cam = new PerspectiveCamera(22, largura / altura, 0.1, 50);
       const grupo = new Group(); cena.add(grupo);
+      r.setSize(largura, altura, false);
       let modelo: Object3D | null = null;
       let g = 0, i = 0, w = largura, h = altura, cal: Calibracao | null = null;
       let pendente: { m: MedidasAvatar; a: number; rgb?: number[]; tom?: number } | null = null;
@@ -67,14 +68,25 @@ export function CenaGLB({ largura, altura, giro, incl, alturaCm, medidas, peleRg
       const desenhar = () => {
         grupo.rotation.set(0, g, 0);
         grupo.rotation.x = i;
-        r.setSize(w, h, false);
-        cam.aspect = w / h; cam.updateProjectionMatrix();
         r.render(cena, cam);
       };
       est.current = {
-        desenhar, fim: () => { r.dispose(); pm.dispose(); },
+        desenhar,
+        fim: () => {
+          // libera a GPU: geometrias, texturas e materiais do avatar, o ambiente e o renderer
+          cena.traverse((o) => {
+            const m = o as Mesh;
+            if (!m.isMesh) return;
+            m.geometry.dispose();
+            for (const mat of ([] as MeshStandardMaterial[]).concat(m.material as MeshStandardMaterial | MeshStandardMaterial[])) {
+              for (const v of Object.values(mat)) if (v && (v as { isTexture?: boolean }).isTexture) (v as { dispose(): void }).dispose();
+              mat.dispose();
+            }
+          });
+          cena.environment?.dispose(); pm.dispose(); r.dispose();
+        },
         aplicar: (m, a, rgb, tom) => { pendente = { m, a, rgb, tom }; aplicar(); desenhar(); },
-        tamanho: (a, b) => { w = a; h = b; desenhar(); },
+        tamanho: (a, b) => { w = a; h = b; r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); desenhar(); },
         pose: (gg, ii) => { g = gg; i = ii; desenhar(); },
       };
       Promise.all([

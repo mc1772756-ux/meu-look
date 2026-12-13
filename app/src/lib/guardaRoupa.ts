@@ -15,11 +15,6 @@ export const TIPOS: Record<Grupo, readonly string[]> = {
   Acessórios: ['Bolsa', 'Cinto', 'Chapéu/Boné', 'Óculos', 'Bijuteria', 'Lenço', 'Relógio'],
 };
 
-export const EMOJI: Record<Grupo, string> = {
-  'Parte de cima': '👚', Casacos: '🧥', 'Parte de baixo': '👖', 'Peça inteira': '👗',
-  'Moda praia': '👙', Calçados: '👠', Acessórios: '👜',
-};
-
 export const CORES = [
   { nome: 'Preto', hex: '#222222' }, { nome: 'Branco', hex: '#FFFFFF' }, { nome: 'Cinza', hex: '#9E9E9E' },
   { nome: 'Bege', hex: '#D9C3A5' }, { nome: 'Marrom', hex: '#7B4B2A' }, { nome: 'Vermelho', hex: '#C62828' },

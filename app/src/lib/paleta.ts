@@ -3,7 +3,7 @@
  * para isso) e sugere as cores do guarda-roupa que mais favorecem. Tudo no aparelho.
  * É uma estimativa: a luz da foto muda o resultado, por isso o tom pode ser ajustado à mão.
  */
-import type { Mascara, Silhueta } from './corpo';
+import type { Mascara, Silhueta } from './silhueta';
 
 export type Subtom = 'quente' | 'frio' | 'neutro';
 export type Profundidade = 'clara' | 'media' | 'escura';

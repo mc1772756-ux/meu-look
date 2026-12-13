@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { Canvas, Vertices } from '@shopify/react-native-skia';
-import { projetar, type Malha } from '../lib/corpo';
+import { projetar, type Malha } from '../lib/malha';
 
 export type PropsCena = { malha: Malha; giro: number; incl: number; escala: number; largura: number; altura: number };
 

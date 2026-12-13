@@ -1,7 +1,6 @@
-import {
-  POSES, POSES_AVATAR, posar, avisosDaFoto, gerarMalha, medidas, volumeEsperadoLitros, volumeLitros, medirSilhueta, montarCorpo, perimetroElipse, projetar,
-  segmentarPessoa, sentidoDoLado, type Pose, type Silhueta,
-} from '../corpo';
+import { POSES, avisosDaFoto, medirSilhueta, segmentarPessoa, type Pose, type Silhueta } from '../silhueta';
+import { POSES_AVATAR, posar, gerarMalha, projetar } from '../malha';
+import { medidas, volumeEsperadoLitros, volumeLitros, montarCorpo, perimetroElipse, sentidoDoLado } from '../corpo';
 import { borrar, fotoSintetica, forma } from './sinteticos';
 
 const W = 240, H = 420, ALT = 360;

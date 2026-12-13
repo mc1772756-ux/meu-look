@@ -1,5 +1,4 @@
 import { AlphaType, ColorType, ImageFormat, Skia, type SkImage } from '@shopify/react-native-skia';
-import type { Camada } from './camadas';
 
 export type Bitmap = { px: Uint8ClampedArray; w: number; h: number };
 
@@ -60,34 +59,4 @@ export function pincel(atual: Uint8ClampedArray, original: Uint8ClampedArray, w:
     const i = (y * w + x) * 4 + 3;
     atual[i] = apagar ? 0 : original[i];
   }
-}
-
-/** Largura (em px do palco) de uma peça com escala 1. */
-export const larguraBase = (palcoW: number) => palcoW * 0.55;
-
-/** Compõe foto + camadas na resolução da foto. */
-export function comporLook(
-  foto: SkImage, palcoW: number, camadas: Camada[], imagens: Record<string, SkImage | undefined>,
-): SkImage {
-  const fw = foto.width(), fh = foto.height();
-  const s = Skia.Surface.MakeOffscreen(fw, fh) ?? Skia.Surface.Make(fw, fh);
-  if (!s) throw new Error('Sem memória para salvar o look.');
-  const c = s.getCanvas();
-  const paint = Skia.Paint();
-  paint.setAntiAlias(true);
-  c.drawImage(foto, 0, 0, paint);
-  const k = fw / palcoW;
-  for (const cam of camadas) {
-    const img = imagens[cam.pecaId];
-    if (!img) continue;
-    const w = larguraBase(palcoW) * cam.escala * k;
-    const h = w * (img.height() / img.width());
-    c.save();
-    c.translate(cam.x * k, cam.y * k);
-    c.rotate((cam.rotacao * 180) / Math.PI, 0, 0);
-    c.drawImageRect(img, Skia.XYWHRect(0, 0, img.width(), img.height()), Skia.XYWHRect(-w / 2, -h / 2, w, h), paint);
-    c.restore();
-  }
-  s.flush();
-  return s.makeImageSnapshot().makeNonTextureImage() ?? s.makeImageSnapshot();
 }

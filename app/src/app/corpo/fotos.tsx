@@ -4,10 +4,9 @@ import { router } from 'expo-router';
 import { Canvas, Image as SkiaImage, type SkImage } from '@shopify/react-native-skia';
 import { TONS_PELE } from '../../lib/aparencia';
 import { lerPerfil, salvarCorpo, salvarImagem, salvarPerfil } from '../../lib/armazenamento';
-import {
-  DIAGONAIS, POSES, avisosDaFoto, mascaraRGBA, medirSilhueta, montarCorpo, segmentarPessoa,
-  type FotoExtra, type Pose, type PoseFoto, type Silhueta,
-} from '../../lib/corpo';
+import { DIAGONAIS, POSES, avisosDaFoto, medirSilhueta, segmentarPessoa, type FotoExtra, type Pose, type PoseFoto, type Silhueta } from '../../lib/silhueta';
+import { mascaraRGBA } from '../../lib/malha';
+import { montarCorpo } from '../../lib/corpo';
 import { bitmapParaImagem, decodificar, reduzir, lerPixels, paraJpeg, type Bitmap } from '../../lib/imagem';
 import { estimarPele, peleDeHex } from '../../lib/paleta';
 import { LIMITES, lerAltura, lerNumero, validarPerfil } from '../../lib/perfil';

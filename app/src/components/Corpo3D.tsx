@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import { POSES_AVATAR, gerarMalha, posar, type Corpo, type PoseAvatar } from '../lib/corpo';
+import { POSES_AVATAR, gerarMalha, posar, type PoseAvatar } from '../lib/malha';
+import { type Corpo } from '../lib/corpo';
 import { gerarMalhaHumana } from '../lib/humano';
 import { vestir, type PecaVestir } from '../lib/vestir';
 import { Cena3D } from './Cena3D';

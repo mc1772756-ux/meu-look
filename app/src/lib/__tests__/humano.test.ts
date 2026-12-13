@@ -1,5 +1,6 @@
 import { gerarMalhaHumana } from '../humano';
-import { posar, POSES_AVATAR, projetar, type Corpo } from '../corpo';
+import { posar, POSES_AVATAR, projetar } from '../malha';
+import { type Corpo } from '../corpo';
 import { vestir } from '../vestir';
 
 /** Corpo sintético com anéis elípticos (tronco, cabeça e duas pernas), sem fotos. */

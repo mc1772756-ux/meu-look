@@ -2,7 +2,8 @@
 // Os dados vêm de experimentos/humano/prep.py. Offline e sem dependências.
 import { HUMANO_B64, HUMANO_META } from './humanoDados';
 import { cascar, type Saida } from './casca';
-import { normaisDosVertices, type Corpo, type Esqueleto, type Malha } from './corpo';
+import { normaisDosVertices, type Esqueleto, type Malha } from './malha';
+import { type Corpo } from './corpo';
 
 const ALF = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 function base64(s: string): Uint8Array {
