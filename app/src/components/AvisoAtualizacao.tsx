@@ -11,7 +11,7 @@ export function AvisoAtualizacao() {
     lerNovidadeVista().then((v) => setLista(novidadesNaoVistas(v)));
   }, []);
   if (!lista.length) return null;
-  const fechar = () => { salvarNovidadeVista(idMaisNovo()).catch(() => {}); setLista([]); };
+  const fechar = () => { salvarNovidadeVista(idMaisNovo()).catch((e) => console.warn('não salvou o aviso visto', e)); setLista([]); };
   return (
     <Modal transparent animationType="fade" visible onRequestClose={fechar}>
       <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', padding: 20 }}>

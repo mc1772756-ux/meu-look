@@ -60,7 +60,7 @@ export function CenaGLB({ largura, altura, giro, incl, alturaCm, medidas, peleRg
           }
         }
         // a pessoa é escalada por inteiro pela altura (o modelo tem 165 cm)
-        const k = pendente.a / cal.altura_cm;
+        const k = pendente.a > 0 && cal.altura_cm > 0 ? pendente.a / cal.altura_cm : 1;
         modelo.scale.setScalar(k);
         enquadrar(k);
       };
@@ -72,7 +72,16 @@ export function CenaGLB({ largura, altura, giro, incl, alturaCm, medidas, peleRg
         r.render(cena, cam);
       };
       est.current = {
-        desenhar, fim: () => { r.dispose(); pm.dispose(); },
+        desenhar, fim: () => {
+          modelo?.traverse((o) => {
+            const m = o as Mesh;
+            if (!m.isMesh) return;
+            m.geometry.dispose();
+            const mat = m.material as MeshStandardMaterial;
+            mat.map?.dispose(); mat.dispose();
+          });
+          cena.environment?.dispose(); r.dispose(); pm.dispose();
+        },
         aplicar: (m, a, rgb, tom) => { pendente = { m, a, rgb, tom }; aplicar(); desenhar(); },
         tamanho: (a, b) => { w = a; h = b; desenhar(); },
         pose: (gg, ii) => { g = gg; i = ii; desenhar(); },
@@ -96,7 +105,7 @@ export function CenaGLB({ largura, altura, giro, incl, alturaCm, medidas, peleRg
         modelo.position.set(-centro.x, -caixa.min.y, -centro.z); // pés no chão, no eixo
         const pivo = new Group(); pivo.add(modelo); grupo.add(pivo);
         aplicar(); desenhar(); setPronto(true);
-      }).catch((e) => { console.warn('avatar realista falhou', e); aoFalhar?.(); });
+      }).catch((e) => { if (!vivo) return; console.warn('avatar realista falhou', e); aoFalhar?.(); });
     } catch (e) { console.warn('WebGL indisponível', e); aoFalhar?.(); }
     return () => { vivo = false; est.current?.fim(); est.current = null; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
