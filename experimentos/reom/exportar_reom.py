@@ -64,8 +64,8 @@ def radial(zc, sig, kx, ky, xlim=0.17, fade=0.06):
 MORPH = {}
 def par(nome, incr, decr):
     MORPH[f'measure-{nome}-incr'] = incr; MORPH[f'measure-{nome}-decr'] = decr
-par('waist-circ', radial(FR['cintura'] * H, 0.06 * H, 0.32, 0.05, 0.14, 0.05), radial(FR['cintura'] * H, 0.06 * H, -0.18, -0.04, 0.14, 0.05))
-par('hips-circ', radial(FR['quadril'] * H, 0.08 * H, 0.17, 0.06, 0.2, 0.05), radial(FR['quadril'] * H, 0.08 * H, -0.13, -0.05, 0.2, 0.05))
+par('waist-circ', radial(FR['cintura'] * H, 0.045 * H, 0.32, 0.05, 0.14, 0.05), radial(FR['cintura'] * H, 0.045 * H, -0.18, -0.04, 0.14, 0.05))
+par('hips-circ', radial(FR['quadril'] * H, 0.065 * H, 0.24, 0.04, 0.2, 0.05), radial(FR['quadril'] * H, 0.065 * H, -0.18, -0.04, 0.2, 0.05))
 bu = ndelta(delta('Chest_Breast Size', base))
 par('bust-circ', bu * 1.0 + radial(FR['busto'] * H, 0.04 * H, 0.10, 0.07, 0.14, 0.04), -bu * 1.0 + radial(FR['busto'] * H, 0.04 * H, -0.22, -0.12, 0.14, 0.04))
 nk = ndelta(delta('Neck_Girth', base)); par('neck-circ', nk * 1.0, -nk * 1.0)
@@ -187,7 +187,7 @@ extra = RP.protuberancia(co0, tris, nor0, teto=0.004)
 chaves = [k for k in MORPH]
 mroupa = mat('roupa', cor=(0.025, 0.025, 0.03), rough=0.55)
 for nome, f in (('top', f_top), ('short', f_short)):
-    o2, orig2, n = RP.casca(nome, ob, co0, nor0, tris, f, off=(0.007 if nome == 'top' else 0.006), esp=0.003, extra=extra)
+    o2, orig2, n = RP.casca(nome, ob, co0, nor0, tris, f, off=(0.005 if nome == 'top' else 0.0045), esp=0.002, extra=extra)
     RP.morphs(o2, orig2, ob, chaves); o2.data.materials.append(mroupa)
     print('ROUPA', nome, len(o2.data.vertices), 'verts')
 
