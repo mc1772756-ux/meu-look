@@ -192,6 +192,14 @@ def construir(p, destino):
         HumanService.add_mhclo_asset(f(fn,sub),h,asset_type=t)
     for o in bpy.data.objects:
         pass  # acessórios são filhos do corpo e herdam a escala (escalar de novo duplicava: olhos 4 cm acima das órbitas)
+    # rosto mais feminino: queixo e testa menos marcados, olhos maiores, lábios mais cheios, nariz mais fino
+    ROSTO={'chin/chin-width-decr':0.6,'chin/chin-prominent-decr':0.5,'chin/chin-height-decr':0.25,'forehead/forehead-nubian-decr':0.8,'head/head-oval':0.5,
+        'eyes/l-eye-scale-incr':0.35,'eyes/r-eye-scale-incr':0.35,'eyes/l-eye-height1-incr':0.3,'eyes/r-eye-height1-incr':0.3,'cheek/l-cheek-volume-incr':0.3,'cheek/r-cheek-volume-incr':0.3,
+        'mouth/mouth-lowerlip-volume-incr':0.5,'mouth/mouth-upperlip-volume-incr':0.4,'nose/nose-width1-decr':0.4,'nose/nose-width3-decr':0.3,'neck/neck-scale-horiz-decr':0.3}
+    for nn,v in p.get('rosto',ROSTO).items():
+        n=nn.split('/')[-1]
+        if not TargetService.has_target(h,n): TargetService.load_target(h,TargetService.target_full_path(n),weight=0.0,name=n)
+        TargetService.set_target_value(h,n,v)
     ajustar(h,{k:p.get(k) for k in PARES})
     # anatomia: relevo muscular localizado (deltoide, bíceps/antebraço, dorsal, peitoral, coxa, panturrilha)
     for nome,v in p.get('musculos',{}).items():

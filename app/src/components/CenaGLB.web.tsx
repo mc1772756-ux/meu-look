@@ -198,7 +198,11 @@ export function CenaGLB({ largura, altura, giro, incl, alturaCm, medidas, peleRg
               fis.bumpMap = texturaPoros(); fis.bumpScale = 0.6;
               m.material = fis;
             }
-            if (mat.name === 'roupa') { mat.roughness = 0.7; }
+            if (mat.name === 'roupa') {
+              // tecido: brilho felpudo nas bordas, sem o aspecto de casca dura
+              const t = new MeshPhysicalMaterial({ color: mat.color, side: mat.side, roughness: 0.8, metalness: 0, sheen: 0.5, sheenRoughness: 0.5, sheenColor: new Color(0.2, 0.2, 0.22) });
+              t.name = 'roupa'; m.material = t;
+            }
           }
         });
         const caixa = new Box3().setFromObject(modelo); const centro = caixa.getCenter(new Vector3());
