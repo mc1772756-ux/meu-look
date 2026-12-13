@@ -7,8 +7,8 @@ test('peso do morph: 0 na medida base, ±1 nas pontas, extrapola e limita', () =
   expect(pesoParaMedida([87, 96, 111], 111)).toBeCloseTo(1);
   expect(pesoParaMedida([87, 96, 111], 87)).toBeCloseTo(-1);
   expect(pesoParaMedida([56, 66, 75], 79.5)).toBeCloseTo(1.5);
-  expect(pesoParaMedida([56, 66, 75], 500)).toBe(2);
-  expect(pesoParaMedida([56, 66, 75], 10)).toBe(-2);
+  expect(pesoParaMedida([56, 66, 75], 500)).toBe(1.7);
+  expect(pesoParaMedida([56, 66, 75], 10)).toBe(-1.7);
 });
 test('influências: decr e incr separados, sem medida fica neutro, altura reescala', () => {
   const a = influencias(cal, { busto: 84, cintura: 78, quadril: 98 }, 165);
@@ -48,7 +48,7 @@ test('tabela de medidas: interpola, extrapola e respeita o mínimo', () => {
   expect(pesoPelaTabela(w, cm, 106)).toBeCloseTo(0.5);
   expect(pesoPelaTabela(w, cm, 95)).toBeCloseTo(-0.5);
   expect(pesoPelaTabela(w, cm, 60, -1)).toBe(-1);
-  expect(pesoPelaTabela(w, cm, 300)).toBe(2);
+  expect(pesoPelaTabela(w, cm, 300)).toBe(1.7);
 });
 test('perímetro: cubo de 0,2 m de lado tem 80 cm de fatia; x além do limite é ignorado', () => {
   const pos = new Float32Array([-0.1, 0, -0.1, 0.1, 0, -0.1, 0.1, 0, 0.1, -0.1, 0, 0.1, -0.1, 0.2, -0.1, 0.1, 0.2, -0.1, 0.1, 0.2, 0.1, -0.1, 0.2, 0.1]);

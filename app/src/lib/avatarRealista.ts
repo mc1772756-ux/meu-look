@@ -8,7 +8,7 @@ export type Calibracao = {
   tabelas?: { w: number[]; busto: number[]; cintura: number[]; quadril: number[] };
 };
 export type MedidasAvatar = { busto?: number; cintura?: number; quadril?: number; pescoco?: number; ombros?: number };
-export const MORPH_MAX = 2; // além de ±1 extrapola em linha reta (cintura de 78 cm precisa disso)
+export const MORPH_MAX = 1.7; // além de ±1 extrapola em linha reta (cintura de 78 cm precisa disso)
 /** A cintura do modelo engorda para a frente (barriga). Na prática ela cresce mais de lado: o deslocamento do morph da cintura é refeito com estes fatores em x e z (o laço de medição acerta o perímetro). */
 export const FORMA_CINTURA = { x: 1.3, z: 0.45 };
 const ALVO: Record<keyof MedidasAvatar, string> = { busto: 'measure-bust-circ', cintura: 'measure-waist-circ', quadril: 'measure-hips-circ', pescoco: 'measure-neck-circ', ombros: 'measure-shoulder-dist' };

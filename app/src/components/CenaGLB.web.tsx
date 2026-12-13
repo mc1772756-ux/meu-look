@@ -123,7 +123,7 @@ export function CenaGLB({ largura, altura, giro, incl, alturaCm, medidas, peleRg
               const alvo = pendente.m[k];
               if (!alvo || alvo <= 0) continue;
               const erro = alvo * f - med[k];
-              if (Math.abs(erro) > 0.4) { corr[k] = Math.max(-15, Math.min(15, (corr[k] ?? 0) + erro)); ajustou = true; }
+              if (Math.abs(erro) > 0.4) { corr[k] = Math.max(-10, Math.min(10, (corr[k] ?? 0) + erro)); ajustou = true; }
             }
             if (!ajustou) break;
             infl = influencias(cal, pendente.m, pendente.a, corr);
