@@ -70,7 +70,8 @@ for nome,f in (('top',f_top),('short',f_short)):
     print('ROUPA',nome,len(ob.data.vertices),'verts')
 for o in bpy.data.objects:
     if o.type=='MESH': o.modifiers.clear() if o.type=='MESH' else None
-h.scale=(1,1,1)
+for o in bpy.data.objects:
+    if o.type=='MESH': o.scale=(1,1,1)
 # materiais simples
 from PIL import Image
 def img(path,nome,tam=1024):

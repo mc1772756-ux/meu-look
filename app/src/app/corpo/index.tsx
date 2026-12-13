@@ -18,11 +18,11 @@ export default function MeuCorpo() {
   const [aparencia, setAparencia] = useState<{ pele?: number[]; cabelo?: number[] }>({});
   const [verFotos, setVerFotos] = useState(false);
   const [realista, setRealista] = useState(AVATAR_REALISTA_DISPONIVEL);
-  const [digitadas, setDigitadas] = useState<{ busto?: number; cintura?: number; quadril?: number; tom?: number }>({});
+  const [digitadas, setDigitadas] = useState<{ busto?: number; cintura?: number; quadril?: number; pescoco?: number; ombros?: number; tom?: number }>({});
 
   useFocusEffect(useCallback(() => {
     lerCorpo().then(setSalvo);
-    lerPerfil().then((p) => { setDigitadas({ busto: p.busto, cintura: p.cintura, quadril: p.quadril, tom: p.tomPele }); setBiotipo(p.biotipo); setAparencia({ pele: peleDoPerfil(p), cabelo: cabeloDoPerfil(p) }); });
+    lerPerfil().then((p) => { setDigitadas({ busto: p.busto, cintura: p.cintura, quadril: p.quadril, pescoco: p.pescoco, ombros: p.ombros, tom: p.tomPele }); setBiotipo(p.biotipo); setAparencia({ pele: peleDoPerfil(p), cabelo: cabeloDoPerfil(p) }); });
   }, []));
 
   if (salvo === undefined) return <View style={s.tela}><ActivityIndicator color={cor.rosa} style={{ marginTop: 40 }} /></View>;
@@ -45,7 +45,7 @@ export default function MeuCorpo() {
     <ScrollView style={s.tela} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 40, alignItems: 'center' }}>
       {realista ? (
         <AvatarRealista largura={lw} altura={lh} alturaCm={salvo.alturaCm}
-          medidas={{ busto: digitadas.busto ?? m.busto, cintura: digitadas.cintura ?? m.cintura, quadril: digitadas.quadril ?? m.quadril }}
+          medidas={{ busto: digitadas.busto ?? m.busto, cintura: digitadas.cintura ?? m.cintura, quadril: digitadas.quadril ?? m.quadril, pescoco: digitadas.pescoco, ombros: digitadas.ombros }}
           peleRgb={typeof digitadas.tom === 'number' ? TONS_PELE[digitadas.tom]?.rgb : undefined} tomIndice={digitadas.tom}
           aoFalhar={() => setRealista(false)} />
       ) : (

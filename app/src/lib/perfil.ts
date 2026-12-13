@@ -26,7 +26,7 @@ export function lerAltura(txt: string): number | undefined | null {
   return n < 3 ? Math.round(n * 100) : n;
 }
 
-export type Erros = Partial<Record<'peso' | 'altura' | 'idade' | 'cidade' | 'busto' | 'cintura' | 'quadril' | 'calcado', string>>;
+export type Erros = Partial<Record<'peso' | 'altura' | 'idade' | 'cidade' | 'busto' | 'cintura' | 'quadril' | 'calcado' | 'pescoco' | 'ombros', string>>;
 
 export function validarPerfil(p: Perfil): Erros {
   const e: Erros = {};
@@ -37,7 +37,7 @@ export function validarPerfil(p: Perfil): Erros {
   if (p.idade !== undefined && !(Number.isInteger(p.idade) && p.idade >= imin && p.idade <= imax)) e.idade = `Use uma idade entre ${imin} e ${imax} anos.`;
   if (p.cidade !== undefined && p.cidade.length > 60) e.cidade = 'Nome da cidade muito longo.';
   const [mmin, mmax] = LIMITES.medida, [cmin, cmax] = LIMITES.calcado;
-  for (const k of ['busto', 'cintura', 'quadril'] as const) {
+  for (const k of ['busto', 'cintura', 'quadril', 'pescoco', 'ombros'] as const) {
     const v = p[k];
     if (v !== undefined && !(v >= mmin && v <= mmax)) e[k] = `Use uma medida entre ${mmin} e ${mmax} cm.`;
   }

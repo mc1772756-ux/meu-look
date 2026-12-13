@@ -229,6 +229,8 @@ export type Perfil = {
   peso?: number; altura?: number; idade?: number; cidade?: string; biotipo?: string;
   /** Medidas digitadas (cm) e numeração do calçado; valem mais que as do corpo 3D. */
   busto?: number; cintura?: number; quadril?: number; calcado?: number;
+  /** Circunferência do pescoço e largura ombro a ombro (cm), para o avatar realista. */
+  pescoco?: number; ombros?: number;
   /** Índices em TONS_PELE / CORES_CABELO (lib/aparencia). */
   tomPele?: number; corCabelo?: number;
   /** Tom de pele (estimado pelas fotos do avatar ou escolhido à mão). */

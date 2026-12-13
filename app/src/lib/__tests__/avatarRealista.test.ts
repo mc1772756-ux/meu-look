@@ -28,3 +28,16 @@ test('ganho de pele: tom I não muda a textura, tons escuros escurecem, tudo em 
   const g5 = ganhoDePele([46, 30, 21], 5);
   g5.forEach((v) => { expect(v).toBeGreaterThan(0); expect(v).toBeLessThan(0.2); });
 });
+
+describe('pescoço e ombros', () => {
+  const cal = { altura_cm: 165, calibracao: { pescoco: [33, 36, 41], ombros: [32, 35, 40] } } as any;
+  it('converte as medidas em pesos dos morphs de pescoço e ombros', () => {
+    const r = influencias(cal, { pescoco: 33, ombros: 37.4 }, 165);
+    expect(r['measure-neck-circ-decr']).toBeCloseTo(1, 5);
+    expect(r['measure-shoulder-dist-incr']).toBeCloseTo(0.48, 2);
+  });
+  it('ignora medidas sem calibração (GLB antigo)', () => {
+    const r = influencias({ altura_cm: 165, calibracao: {} } as any, { pescoco: 33 }, 165);
+    expect(r['measure-neck-circ-incr']).toBe(0);
+  });
+});

@@ -45,6 +45,22 @@ def malha_avaliada(h):
     gi=h.vertex_groups['body'].index
     v=[h.matrix_world@x.co for x in me.vertices if any(g.group==gi for g in x.groups)]; e.to_mesh_clear(); return v
 
+def ombros_cm(h):
+    """Largura ombro a ombro (acrômio a acrômio): distância entre as juntas do ombro + 3 cm de osso/pele."""
+    kb=h.data.shape_keys.key_blocks; ev=[Vector(v.co) for v in h.data.vertices]
+    for k in list(kb)[1:]:
+        if k.value and not k.mute:
+            for i in range(len(ev)): ev[i]=ev[i]+(k.data[i].co-kb[0].data[i].co)*k.value
+    def c(n):
+        g=h.vertex_groups.get(n)
+        pts=[ev[v.index] for v in h.data.vertices if g and any(x.group==g.index and x.weight>0.5 for x in v.groups)]
+        return sum(pts,Vector())/len(pts) if pts else None
+    a,b=c('joint-l-shoulder'),c('joint-r-shoulder')
+    if a is None or b is None: return 0
+    sc=h.scale[0] if h.scale[0] else 1   # (o corpo é medido em coordenadas do mundo, como as demais)
+    # o corpo é medido em coordenadas do mundo (h.scale) como as demais medidas
+    return abs(a.x-b.x)*sc*100+3.0
+
 def medidas(h):
     v=malha_avaliada(h)
     # só o corpo (os primeiros vértices da base, sem helpers)
@@ -69,9 +85,9 @@ def medidas(h):
                 pts=[q for q in pts if xs[a]-0.0005<=q[0]<=xs[b]+0.0005]
             if len(pts)>8: r.append(hull_perimetro(pts))
         return (max(r) if modo=='max' else min(r))*100 if r else 0
-    return dict(altura=H*100, busto=faixa(.69,.76,.165,'max'), cintura=faixa(.59,.66,.20,'min'), quadril=faixa(.47,.56,.23,'max'))
+    return dict(altura=H*100, busto=faixa(.69,.76,.165,'max'), cintura=faixa(.59,.66,.20,'min'), quadril=faixa(.47,.56,.23,'max'), pescoco=faixa(.845,.865,.10,'min'), ombros=ombros_cm(h))
 
-PARES={'busto':'measure-bust-circ','cintura':'measure-waist-circ','quadril':'measure-hips-circ'}
+PARES={'busto':'measure-bust-circ','cintura':'measure-waist-circ','quadril':'measure-hips-circ','pescoco':'measure-neck-circ','ombros':'measure-shoulder-dist'}
 def set_par(h,nome,w):
     for suf,val in (('decr',max(0,-w)),('incr',max(0,w))):
         n=f'{nome}-{suf}'
@@ -152,6 +168,7 @@ def reduzir_roupa(h):
                     corta(ilha,Vector((0,0,zmin+0.40*H)),Vector((0,0,1)),False)
             bm.to_mesh(o.data); bm.free()
 
+
 def construir(p, destino):
     for o in list(bpy.data.objects):
         if o.name in ('Cube','Camera','Light'): bpy.data.objects.remove(o)
@@ -174,7 +191,7 @@ def construir(p, destino):
     for sub,fn,t in [('eyes','low-poly.mhclo','Eyes'),('eyebrows','eyebrow001.mhclo','Eyebrows'),('eyelashes','eyelashes01.mhclo','Eyelashes'),('hair',p.get('cabelo','long01')+'.mhclo','Hair'),('clothes','female_sportsuit01.mhclo','Clothes')]:
         HumanService.add_mhclo_asset(f(fn,sub),h,asset_type=t)
     for o in bpy.data.objects:
-        if o.type=='MESH' and o is not h: o.scale=h.scale
+        pass  # acessórios são filhos do corpo e herdam a escala (escalar de novo duplicava: olhos 4 cm acima das órbitas)
     ajustar(h,{k:p.get(k) for k in PARES})
     # anatomia: relevo muscular localizado (deltoide, bíceps/antebraço, dorsal, peitoral, coxa, panturrilha)
     for nome,v in p.get('musculos',{}).items():

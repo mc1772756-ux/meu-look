@@ -9,8 +9,8 @@ import { tamanhoSugerido } from '../../lib/caimento';
 import { Aviso, Botao, Cartao, Icone, Secao, cor, s } from '../../components/ui';
 
 const campo = s.campo;
-type MedidaCampo = 'busto' | 'cintura' | 'quadril' | 'calcado';
-const CAMPOS_MEDIDA: [MedidaCampo, string][] = [['busto', 'Busto'], ['cintura', 'Cintura'], ['quadril', 'Quadril'], ['calcado', 'Calçado']];
+type MedidaCampo = 'busto' | 'cintura' | 'quadril' | 'pescoco' | 'ombros' | 'calcado';
+const CAMPOS_MEDIDA: [MedidaCampo, string][] = [['busto', 'Busto'], ['cintura', 'Cintura'], ['quadril', 'Quadril'], ['pescoco', 'Pescoço'], ['ombros', 'Ombro a ombro'], ['calcado', 'Calçado']];
 
 export default function PerfilTela() {
   const [peso, setPeso] = useState('');
@@ -23,7 +23,7 @@ export default function PerfilTela() {
   const [erros, setErros] = useState<Erros>({});
   const [aviso, setAviso] = useState('');
   const [corpo, setCorpo] = useState<Corpo | null>(null);
-  const [med, setMed] = useState<Record<MedidaCampo, string>>({ busto: '', cintura: '', quadril: '', calcado: '' });
+  const [med, setMed] = useState<Record<MedidaCampo, string>>({ busto: '', cintura: '', quadril: '', pescoco: '', ombros: '', calcado: '' });
 
   useFocusEffect(useCallback(() => {
     (async () => {
@@ -35,7 +35,7 @@ export default function PerfilTela() {
       setBiotipo(p.biotipo);
       setTom(p.tomPele); setCorCab(p.corCabelo);
       setMed({ busto: p.busto ? String(p.busto) : '', cintura: p.cintura ? String(p.cintura) : '',
-        quadril: p.quadril ? String(p.quadril) : '', calcado: p.calcado ? String(p.calcado) : '' });
+        quadril: p.quadril ? String(p.quadril) : '', pescoco: p.pescoco ? String(p.pescoco).replace('.', ',') : '', ombros: p.ombros ? String(p.ombros).replace('.', ',') : '', calcado: p.calcado ? String(p.calcado) : '' });
       const c = await lerCorpo();
       setCorpo(c ? (c.dados as Corpo) : null);
     })();
@@ -50,7 +50,7 @@ export default function PerfilTela() {
     const nums = Object.fromEntries(CAMPOS_MEDIDA.map(([k]) => [k, lerNumero(med[k])])) as Record<MedidaCampo, number | null | undefined>;
     const novo: Perfil = {
       peso: p ?? undefined, altura: a ?? undefined, idade: i ?? undefined, cidade: cidade.trim() || undefined, biotipo, tomPele: tom, corCabelo: corCab,
-      busto: nums.busto ?? undefined, cintura: nums.cintura ?? undefined, quadril: nums.quadril ?? undefined, calcado: nums.calcado ?? undefined,
+      busto: nums.busto ?? undefined, cintura: nums.cintura ?? undefined, quadril: nums.quadril ?? undefined, pescoco: nums.pescoco ?? undefined, ombros: nums.ombros ?? undefined, calcado: nums.calcado ?? undefined,
     };
     const e: Erros = { ...validarPerfil(novo) };
     for (const [k] of CAMPOS_MEDIDA) if (nums[k] === null) e[k] = 'Digite só números.';
@@ -105,7 +105,7 @@ export default function PerfilTela() {
               <Text style={s.titulo}>{rotulo}</Text>
               <TextInput testID={`medida-${k}`} accessibilityLabel={k === 'calcado' ? 'Numeração do calçado' : `${rotulo} em centímetros`}
                 value={med[k]} onChangeText={(v) => setMed((x) => ({ ...x, [k]: v }))} keyboardType="decimal-pad" maxLength={5}
-                placeholder={k !== 'calcado' && m && m[k] ? String(m[k]) : k === 'calcado' ? 'nº' : 'cm'}
+                placeholder={k === 'calcado' ? 'nº' : (k === 'busto' || k === 'cintura' || k === 'quadril') && m && m[k] ? String(m[k]) : 'cm'}
                 placeholderTextColor={cor.suave} style={[campo, { paddingHorizontal: 10 }]} />
               {!!erros[k] && <Text accessibilityLiveRegion="polite" style={s.erro}>{erros[k]}</Text>}
             </View>

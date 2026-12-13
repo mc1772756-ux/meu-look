@@ -101,7 +101,7 @@ export function CenaGLB({ largura, altura, giro, incl, alturaCm, medidas, peleRg
     return () => { vivo = false; est.current?.fim(); est.current = null; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const chaveMed = `${medidas.busto}|${medidas.cintura}|${medidas.quadril}|${alturaCm}|${peleRgb?.join(',')}|${tomIndice}|${pronto}`;
+  const chaveMed = `${medidas.busto}|${medidas.cintura}|${medidas.quadril}|${medidas.pescoco}|${medidas.ombros}|${alturaCm}|${peleRgb?.join(',')}|${tomIndice}|${pronto}`;
   useEffect(() => { est.current?.aplicar(medidas, alturaCm, peleRgb, tomIndice); }, [chaveMed]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { est.current?.tamanho(largura, altura); }, [largura, altura]);
   useEffect(() => { est.current?.pose(giro, incl); }, [giro, incl, pronto]);
