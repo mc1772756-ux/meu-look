@@ -54,10 +54,10 @@ export default function MeuCorpo() {
       ) : (
         <Corpo3D corpo={corpo} largura={lw} altura={lh} pele={aparencia.pele} cabelo={aparencia.cabelo} />
       )}
-      {AVATAR_REALISTA_DISPONIVEL && (
+      {AVATAR_REALISTA_DISPONIVEL && !realista && (
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Chip titulo="Realista" ativo={realista} onPress={() => setRealista(true)} testID="avatar-realista-chip" />
-          <Chip titulo="Simples (com poses)" ativo={!realista} onPress={() => setRealista(false)} />
+          <Text style={s.legenda}>Sem WebGL neste aparelho: usando o avatar simples.</Text>
+          <Chip titulo="Tentar o realista" ativo={false} onPress={() => setRealista(true)} testID="avatar-realista-chip" />
         </View>
       )}
       <Cartao style={{ width: lw, gap: 10 }}>

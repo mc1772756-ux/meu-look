@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ACESFilmicToneMapping, Box3, BoxGeometry, BufferAttribute, InterleavedBufferAttribute, Color, DirectionalLight, Group, HemisphereLight, LinearSRGBColorSpace, Mesh, MeshStandardMaterial,
+  ACESFilmicToneMapping, Box3, CanvasTexture, MeshPhysicalMaterial, RepeatWrapping, BoxGeometry, BufferAttribute, InterleavedBufferAttribute, Color, DirectionalLight, Group, HemisphereLight, LinearSRGBColorSpace, Mesh, MeshStandardMaterial,
   PCFSoftShadowMap, PerspectiveCamera, PMREMGenerator, Scene, SRGBColorSpace, Vector3, WebGLRenderer, type Object3D,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -22,6 +22,17 @@ function gravar(a: Attr, v: Float32Array): void {
   for (let i = 0; i < a.count; i++) a.setXYZ(i, v[i * 3], v[i * 3 + 1], v[i * 3 + 2]);
   (a as BufferAttribute).needsUpdate = true;
   if ((a as InterleavedBufferAttribute).isInterleavedBufferAttribute) (a as InterleavedBufferAttribute).data.needsUpdate = true;
+}
+
+/** Textura de relevo fino (poros) gerada por código: ruído de valor em 512×512 repetido sobre o UV. */
+function texturaPoros(): CanvasTexture {
+  const c = document.createElement('canvas'); c.width = c.height = 512;
+  const g = c.getContext('2d')!, im = g.createImageData(512, 512);
+  let seed = 7; const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  for (let i = 0; i < im.data.length; i += 4) { const v = 128 + (rnd() - 0.5) * 70; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
+  g.putImageData(im, 0, 0);
+  const t = new CanvasTexture(c); t.wrapS = t.wrapT = RepeatWrapping; t.repeat.set(10, 10);
+  return t;
 }
 
 /** Web: avatar realista (GLB do MPFB2) com os morphs de busto, cintura e quadril e o tom de pele. */
@@ -180,7 +191,14 @@ export function CenaGLB({ largura, altura, giro, incl, alturaCm, medidas, peleRg
             m.frustumCulled = false;
             const mat = m.material as MeshStandardMaterial;
             mat.envMapIntensity = 0.8; mat.metalness = 0;
-            if (mat.name === 'pele') { mat.roughness = 0.62; }
+            if (mat.name === 'pele') {
+              // pele menos de plástico: reflexo suave nas bordas (sheen quente, no lugar do espalhamento sob a pele) e poros em relevo
+              const fis = new MeshPhysicalMaterial({ map: mat.map, color: mat.color, side: mat.side, metalness: 0, envMapIntensity: 0.8 });
+              fis.name = 'pele'; fis.roughness = 0.6; fis.sheen = 0.7; fis.sheenRoughness = 0.5; fis.sheenColor = new Color(1, 0.62, 0.52);
+              fis.bumpMap = texturaPoros(); fis.bumpScale = 0.6;
+              m.material = fis;
+            }
+            if (mat.name === 'roupa') { mat.roughness = 0.7; }
           }
         });
         const caixa = new Box3().setFromObject(modelo); const centro = caixa.getCenter(new Vector3());
