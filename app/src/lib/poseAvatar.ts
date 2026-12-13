@@ -48,7 +48,7 @@ export function calcularPesos(pos: Float32Array): Pesos {
     P.lado[i] = pos[i * 3] >= 0 ? 1 : -1;
     const p: V3 = [Math.abs(pos[i * 3]), pos[i * 3 + 1], pos[i * 3 + 2]];
     const a = distPoli(p, BRACO);
-    const wa = (1 - suave(0.09, 0.13, a.d)) * suave(-0.005, 0.06, a.s) * suave(0.1, 0.19, p[0] + (1.3 - p[1]) * 0.15);
+    const wa = (1 - suave(0.09, 0.13, a.d)) * suave(-0.005, 0.06, a.s) * suave(0.15, 0.21, p[0] + (1.3 - p[1]) * 0.1);
     const wf = suave(S_COT - 0.05, S_COT + 0.05, a.s);
     P.braco[i] = wa * (1 - wf);
     P.antebraco[i] = wa * wf;

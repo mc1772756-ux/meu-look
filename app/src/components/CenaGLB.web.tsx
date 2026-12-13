@@ -57,8 +57,8 @@ export function CenaGLB({ largura, altura, giro, incl, alturaCm, medidas, peleRg
       const pm = new PMREMGenerator(r);
       cena.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
       cena.environmentIntensity = 0.4;
-      cena.add(new HemisphereLight(0xffffff, 0xd9cfc6, 0.25));
-      const sol = new DirectionalLight(0xfff1e6, 2.6); sol.position.set(-2.2, 2.2, 2.4); cena.add(sol);
+      cena.add(new HemisphereLight(0xffffff, 0xd9cfc6, 0.14));
+      const sol = new DirectionalLight(0xfff1e6, 2.6); sol.position.set(-3, 2.4, 1.6); cena.add(sol);
       const fria = new DirectionalLight(0xcfe0ff, 0.5); fria.position.set(2, 1, 1.5); cena.add(fria);
       const contra = new DirectionalLight(0xffe8e0, 1.3); contra.position.set(1.5, 1.5, -2.2); cena.add(contra);
       const cam = new PerspectiveCamera(22, largura / altura, 0.1, 50);
@@ -195,7 +195,7 @@ export function CenaGLB({ largura, altura, giro, incl, alturaCm, medidas, peleRg
             if (mat.name === 'pele') {
               // pele menos de plástico: reflexo suave nas bordas (sheen quente, no lugar do espalhamento sob a pele) e poros em relevo
               const fis = new MeshPhysicalMaterial({ map: mat.map, color: mat.color, side: mat.side, metalness: 0, envMapIntensity: 0.8 });
-              fis.name = 'pele'; fis.roughness = 0.6; fis.sheen = 0.7; fis.sheenRoughness = 0.5; fis.sheenColor = new Color(1, 0.62, 0.52);
+              fis.name = 'pele'; fis.roughness = 0.6; fis.sheen = 0.3; fis.sheenRoughness = 0.5; fis.sheenColor = new Color(1, 0.8, 0.72);
               fis.bumpMap = poros ??= texturaPoros(); fis.bumpScale = 0.6;
               m.material = fis; mat.dispose();
             }

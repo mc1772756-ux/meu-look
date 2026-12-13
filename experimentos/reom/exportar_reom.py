@@ -64,8 +64,8 @@ def radial(zc, sig, kx, ky, xlim=0.17, fade=0.06):
 MORPH = {}
 def par(nome, incr, decr):
     MORPH[f'measure-{nome}-incr'] = incr; MORPH[f'measure-{nome}-decr'] = decr
-par('waist-circ', radial(FR['cintura'] * H, 0.035 * H, 0.32, 0.14, 0.14, 0.05), radial(FR['cintura'] * H, 0.035 * H, -0.18, -0.09, 0.14, 0.05))
-par('hips-circ', radial(FR['quadril'] * H, 0.065 * H, 0.17, 0.15, 0.2, 0.05), radial(FR['quadril'] * H, 0.065 * H, -0.13, -0.11, 0.2, 0.05))
+par('waist-circ', radial(FR['cintura'] * H, 0.06 * H, 0.32, 0.05, 0.14, 0.05), radial(FR['cintura'] * H, 0.06 * H, -0.18, -0.04, 0.14, 0.05))
+par('hips-circ', radial(FR['quadril'] * H, 0.08 * H, 0.17, 0.06, 0.2, 0.05), radial(FR['quadril'] * H, 0.08 * H, -0.13, -0.05, 0.2, 0.05))
 bu = ndelta(delta('Chest_Breast Size', base))
 par('bust-circ', bu * 1.0 + radial(FR['busto'] * H, 0.04 * H, 0.10, 0.07, 0.14, 0.04), -bu * 1.0 + radial(FR['busto'] * H, 0.04 * H, -0.22, -0.12, 0.14, 0.04))
 nk = ndelta(delta('Neck_Girth', base)); par('neck-circ', nk * 1.0, -nk * 1.0)
@@ -161,11 +161,11 @@ _izc = _iris[:, 2].mean()
 for o in extras:
     if o.data.materials and o.data.materials[0].name.startswith('sobrancelha') and 'eyebrow' in o.name:
         V = np.array([list(v.co) for v in o.data.vertices]); zc = V[:, 2].mean()
-        dz = (_izc + 0.017) - zc
-        sk = pos[(np.abs(pos[:, 2] - (_izc + 0.017)) < 0.006) & (np.abs(pos[:, 0]) < 0.06)]
+        dz = (_izc + 0.021) - zc
+        sk = pos[(np.abs(pos[:, 2] - (_izc + 0.021)) < 0.006) & (np.abs(pos[:, 0]) < 0.06)]
         dy = (sk[:, 1].min() - 0.0015) - V[:, 1].min() if len(sk) else 0
         print('sobrancelha dz', dz, 'dy', dy, 'iris z', _izc)
-        for v in o.data.vertices: v.co = Vector((v.co[0], v.co[1] + dy, v.co[2] + dz))
+        for v in o.data.vertices: v.co = Vector((v.co[0], v.co[1] + dy, zc + dz + (v.co[2] - zc) * 0.45))   # achata a inclinação (sem cara brava)
 for o in novos:
     if o not in extras or 'eyelash' in o.name: bpy.data.objects.remove(o)
 
@@ -181,13 +181,13 @@ f_top = []
 for c in co0:
     faixa = min(c.z - Z(0.700), Z(0.787) - c.z, 0.132 - abs(c.x))
     alca = min(0.013 - abs(abs(c.x) - 0.082), c.z - Z(0.76), Z(0.84) - c.z) if c.z > Z(0.73) else -1
-    f_top.append(max(faixa, alca))
+    f_top.append(faixa)  # top sem alças (sem enrugar nos ombros)
 f_short = [min(c.z - (0.775 + 0.55 * abs(c.x)), 0.955 - c.z, 0.215 - abs(c.x)) for c in co0]
-extra = RP.protuberancia(co0, tris, nor0)
+extra = RP.protuberancia(co0, tris, nor0, teto=0.004)
 chaves = [k for k in MORPH]
 mroupa = mat('roupa', cor=(0.025, 0.025, 0.03), rough=0.55)
 for nome, f in (('top', f_top), ('short', f_short)):
-    o2, orig2, n = RP.casca(nome, ob, co0, nor0, tris, f, off=(0.011 if nome == 'top' else 0.007), esp=0.003, extra=extra)
+    o2, orig2, n = RP.casca(nome, ob, co0, nor0, tris, f, off=(0.007 if nome == 'top' else 0.006), esp=0.003, extra=extra)
     RP.morphs(o2, orig2, ob, chaves); o2.data.materials.append(mroupa)
     print('ROUPA', nome, len(o2.data.vertices), 'verts')
 
