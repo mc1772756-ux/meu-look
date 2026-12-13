@@ -45,11 +45,11 @@ export function CenaGLB({ largura, altura, giro, incl, alturaCm, medidas, peleRg
       const cena = new Scene();
       const pm = new PMREMGenerator(r);
       cena.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-      cena.environmentIntensity = 0.55;
-      cena.add(new HemisphereLight(0xffffff, 0xd9cfc6, 0.35));
-      const sol = new DirectionalLight(0xfff1e6, 2.1); sol.position.set(-1.6, 2.4, 2.6); cena.add(sol);
+      cena.environmentIntensity = 0.4;
+      cena.add(new HemisphereLight(0xffffff, 0xd9cfc6, 0.25));
+      const sol = new DirectionalLight(0xfff1e6, 2.6); sol.position.set(-2.2, 2.2, 2.4); cena.add(sol);
       const fria = new DirectionalLight(0xcfe0ff, 0.5); fria.position.set(2, 1, 1.5); cena.add(fria);
-      const contra = new DirectionalLight(0xffe8e0, 0.9); contra.position.set(1, 1.5, -2.5); cena.add(contra);
+      const contra = new DirectionalLight(0xffe8e0, 1.3); contra.position.set(1.5, 1.5, -2.2); cena.add(contra);
       const cam = new PerspectiveCamera(22, largura / altura, 0.1, 50);
       const grupo = new Group(); cena.add(grupo);
       r.setSize(largura, altura, false);

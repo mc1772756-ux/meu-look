@@ -5,10 +5,10 @@ src=open('/home/user/scripts/mpfb_gerar.py').read().split("if __name__")[0]
 exec(src)
 import bpy, bmesh
 from mathutils import Vector
-SAIDA='/home/user/fotos/glb'
+SAIDA=os.environ.get('SAIDA','/home/user/fotos/glb')
 os.makedirs(SAIDA,exist_ok=True)
-P=dict(altura=165,tom=0,musculo=0.55,peso_macro=0.6,anatomia=1.6,roupa='minima',cabelo='ponytail01',
-  musculos={"upperarm":0.5,"lowerarm":0.4,"upperleg":0.4,"lowerleg":0.5,"upperarm-shoulder":0.5,"dorsi":0.4,"pectoral":0.2})
+P=dict(altura=165,tom=0,musculo=0.3,peso_macro=0.5,anatomia=0.7,roupa='minima',cabelo=os.environ.get('CABELO','ponytail01'),
+  musculos={"upperarm":0.15,"lowerarm":0.15,"upperleg":0.15,"lowerleg":0.2,"upperarm-shoulder":0.1,"dorsi":0.15,"pectoral":0.05})
 h=construir(P,SAIDA+'/tex')
 # cria os pares de medidas (valor 0) e calibra: medida em cm com peso -1, 0, +1
 calib={}
@@ -55,10 +55,10 @@ def smin(*a): return min(a)
 # top: faixa do busto ao peito + alças sobre os ombros
 f_top=[]
 for c in co0:
-    faixa=smin(c.z-Z(0.655), Z(0.775)-c.z, 0.150-abs(c.x))
+    faixa=smin(c.z-Z(0.69), Z(0.765)-c.z, 0.150-abs(c.x))
     alca=smin(0.017-abs(abs(c.x)-0.088), c.z-Z(0.75), Z(0.84)-c.z) if c.z>Z(0.72) else -1
     f_top.append(max(faixa,alca))
-f_short=[smin(c.z-Z(0.405), Z(0.548)-c.z, 0.215-abs(c.x)) for c in co0]
+f_short=[smin(c.z-(Z(0.44)+0.30*abs(c.x)), Z(0.548)-c.z, 0.215-abs(c.x)) for c in co0]  # calcinha de corte alto
 extra=R.protuberancia(co0,tris,nor0)
 print('PROT max mm',max(extra)*1000)
 chaves=[f'{n}-{s}' for n in PARES.values() for s in ('decr','incr')]
@@ -93,9 +93,9 @@ for o in bpy.data.objects:
     n=o.name.lower()
     if 'low-poly' in n: trocar(o,mat('olho',imagem=img('/home/user/assets_mh/sys/eyes/materials/brown_eye.png','olho',256),rough=0.2))
     elif 'eyebrow' in n or 'eyelash' in n: trocar(o,mat('sobrancelha',cor=(0.08,0.05,0.035)))
-    elif 'ponytail' in n or 'hair' in n or 'long01' in n: trocar(o,mat('cabelo',cor=(0.25,0.14,0.07),rough=0.45))
-    elif n=='top': trocar(o,mat('roupa',cor=(0.35,0.45,0.75),rough=0.8))
-    elif n=='short': trocar(o,mat('roupa',cor=(0.28,0.33,0.52),rough=0.8))
+    elif 'ponytail' in n or 'hair' in n or 'long01' in n or 'bob' in n or 'short0' in n: trocar(o,mat('cabelo',cor=(0.25,0.14,0.07),rough=0.45))
+    elif n=='top': trocar(o,mat('roupa',cor=(0.025,0.025,0.03),rough=0.55))
+    elif n=='short': trocar(o,mat('roupa',cor=(0.025,0.025,0.03),rough=0.55))
 bpy.ops.export_scene.gltf(filepath=SAIDA+'/avatar.glb',export_format='GLB',export_morph=True,export_apply=False,
     export_image_format='JPEG',export_yup=True,export_materials='EXPORT')
 print('GLB',os.path.getsize(SAIDA+'/avatar.glb')/1e6,'MB')

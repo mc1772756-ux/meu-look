@@ -84,7 +84,7 @@ export function angulosDaPose(pose: PoseRealista, f?: DoCorpo): Posicao {
   const d = rep(), e = rep();
   switch (pose) {
     case 'em pé':
-      for (const l of [d, e]) { l.braco = pra([0.12, -1, 0]); l.ante = pra([0.1, -1, 0.5]); l.coxaZ = rad(-2); }
+      for (const l of [d, e]) { l.braco = pra([0.07, -1, 0]); l.ante = pra([0.05, -1, 0.4]); l.coxaZ = rad(-4.5); }
       break;
     case 'em T':
       for (const l of [d, e]) { l.braco = pra([1, -0.04, 0]); l.ante = pra([1, -0.03, 0.08]); }
@@ -211,7 +211,7 @@ export const alturaDoChao = (pos: Float32Array): number => { let m = Infinity; f
 export function fatorMembros(peso?: number, alturaCm?: number): Membros {
   const imc = peso && alturaCm ? peso / (alturaCm / 100) ** 2 : 22;
   const k = Math.max(-1, Math.min(1.2, (imc - 21) / 6));
-  return { braco: Math.max(0.6, Math.min(1.05, 0.76 + 0.1 * k)), perna: Math.max(0.66, Math.min(1.08, 0.79 + 0.12 * k)) };
+  return { braco: Math.max(0.6, Math.min(1.05, 0.76 + 0.1 * k)), perna: Math.max(0.64, Math.min(1.08, 0.75 + 0.12 * k)) };
 }
 
 /** Abertura de braços e pernas medida nas fotos (Corpo.bracos e anéis com duas elipses nas pernas). */
