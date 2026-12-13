@@ -91,7 +91,7 @@ export function perimetroNaAltura(pos: Float32Array, idx: ArrayLike<number>, y0:
 
 /** Faixas de altura (m, no modelo de 165 cm) e meia-largura máxima (m) onde se mede busto (máx), cintura (mín) e quadril (máx). */
 export type Niveis = { busto: [number, number]; cintura: [number, number]; quadril: [number, number]; xm: { busto: number; cintura: number; quadril: number } };
-export const NIVEIS_PADRAO: Niveis = { busto: [1.19, 1.27], cintura: [1.03, 1.15], quadril: [0.74, 0.92], xm: { busto: 0.17, cintura: 0.24, quadril: 0.3 } };
+export const NIVEIS_PADRAO: Niveis = { busto: [1.19, 1.27], cintura: [1.03, 1.15], quadril: [0.81, 0.93], xm: { busto: 0.16, cintura: 0.17, quadril: 0.25 } };
 
 /**
  * Busto, cintura e quadril em cm do modelo de 165 cm, medidos na malha de repouso com os morphs aplicados

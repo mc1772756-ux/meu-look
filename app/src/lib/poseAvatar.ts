@@ -98,8 +98,8 @@ export function angulosDaPose(pose: PoseRealista, f?: DoCorpo): Posicao {
       break;
     case 'fotos': {
       const [ad, ae] = f?.aberturaBraco ?? [rad(12), rad(12)];
-      d.braco = pra([0.095,-0.24,0.02]); d.ante = pra([0.023,-0.18,0.02]);
-      e.braco = pra([0.095,-0.24,0.02]); e.ante = pra([0.023,-0.18,0.02]);
+      d.braco = pra([Math.sin(ad), -Math.cos(ad), 0.02]); d.ante = pra([Math.sin(ad) * 0.7, -Math.cos(ad), 0.12]);
+      e.braco = pra([Math.sin(ae), -Math.cos(ae), 0.02]); e.ante = pra([Math.sin(ae) * 0.7, -Math.cos(ae), 0.12]);
       d.coxaZ = e.coxaZ = f?.aberturaPerna ?? 0;
       break;
     }
