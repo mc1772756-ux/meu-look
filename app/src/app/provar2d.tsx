@@ -1,0 +1,92 @@
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Image, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { fotoAtual, listarPecas, type FotoUsuaria, type Peca } from '../lib/armazenamento';
+import { escalar, iaVesteEssaPeca, mover, posicaoInicial, provarComIA, type Ret } from '../lib/provaIA';
+import { Aviso, Botao, Cartao, Vazio, cor, fonte, s } from '../components/ui';
+
+const CHAVE_TOKEN = 'provador:tokenHF';
+
+/** Prova híbrida: encaixa as peças na foto (grátis, sem limite) e só as escolhidas vão para a IA. */
+export default function Provar2D() {
+  const { width } = useWindowDimensions();
+  const [foto, setFoto] = useState<FotoUsuaria | null | undefined>();
+  const [pecas, setPecas] = useState<Peca[]>([]);
+  const [postas, setPostas] = useState<Record<string, Ret>>({});
+  const [sel, setSel] = useState<string>();
+  const [token, setToken] = useState('');
+  const [msg, setMsg] = useState<{ t: string; erro?: boolean }>({ t: '' });
+  const [carregando, setCarregando] = useState(false);
+  const [resultado, setResultado] = useState<string>();
+
+  useFocusEffect(useCallback(() => { fotoAtual().then(setFoto); listarPecas().then(setPecas); }, []));
+  useEffect(() => { AsyncStorage.getItem(CHAVE_TOKEN).then((t) => t && setToken(t)); }, []);
+
+  if (foto === undefined) return <ActivityIndicator style={{ marginTop: 40 }} />;
+  if (!foto) return <Vazio icone="camera" titulo="Sem foto sua" texto="Adicione uma foto sua de corpo inteiro para provar as peças." />;
+
+  const palco = Math.min(width, 520) - 32;
+  const k = palco / foto.w;
+  const dim = { w: foto.w, h: foto.h };
+  const alternar = (p: Peca) => {
+    setPostas((m) => { const n = { ...m }; if (n[p.id]) delete n[p.id]; else n[p.id] = posicaoInicial(dim, p); return n; });
+    setSel(p.id);
+  };
+  const edita = (f: (r: Ret) => Ret) => sel && postas[sel] && setPostas((m) => ({ ...m, [sel]: f(m[sel]) }));
+  const passo = foto.w * 0.02;
+  const peca = pecas.find((p) => p.id === sel);
+
+  async function gerar() {
+    if (!peca) return;
+    setCarregando(true); setResultado(undefined); setMsg({ t: '' });
+    try {
+      const blob = async (uri: string) => (await fetch(uri)).blob();
+      const url = await provarComIA(token, await blob(foto!.uri), await blob(peca.uri), peca.nome ?? peca.tipo ?? 'peça');
+      setResultado(url);
+    } catch (e) { setMsg({ t: e instanceof Error ? e.message : 'Não deu certo.', erro: true }); }
+    setCarregando(false);
+  }
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: 16, gap: 12, alignItems: 'center' }}>
+      <View style={{ width: palco, height: foto.h * k, backgroundColor: cor.nude, overflow: 'hidden', borderRadius: 12 }}>
+        <Image source={{ uri: foto.uri }} style={{ width: palco, height: foto.h * k }} resizeMode="contain" />
+        {pecas.filter((p) => postas[p.id]).map((p) => {
+          const r = postas[p.id];
+          return <Image key={p.id} source={{ uri: p.uri }} resizeMode="contain" accessibilityLabel={p.nome ?? p.tipo}
+            style={{ position: 'absolute', left: r.x * k, top: r.y * k, width: r.w * k, height: r.h * k, opacity: sel === p.id ? 1 : 0.92 }} />;
+        })}
+      </View>
+      {sel && postas[sel] && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
+          <Botao titulo="←" tipo="secundario" onPress={() => edita((r) => mover(r, -passo, 0, dim))} />
+          <Botao titulo="→" tipo="secundario" onPress={() => edita((r) => mover(r, passo, 0, dim))} />
+          <Botao titulo="↑" tipo="secundario" onPress={() => edita((r) => mover(r, 0, -passo, dim))} />
+          <Botao titulo="↓" tipo="secundario" onPress={() => edita((r) => mover(r, 0, passo, dim))} />
+          <Botao titulo="−" tipo="secundario" onPress={() => edita((r) => escalar(r, 0.95))} />
+          <Botao titulo="+" tipo="secundario" onPress={() => edita((r) => escalar(r, 1.05))} />
+        </View>
+      )}
+      <Text style={{ fontFamily: fonte.display, fontSize: 18, color: cor.texto, alignSelf: 'flex-start' }}>Suas peças</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ alignSelf: 'stretch' }}>
+        {pecas.map((p) => (
+          <Pressable key={p.id} onPress={() => alternar(p)} accessibilityRole="button" accessibilityLabel={`${postas[p.id] ? 'Tirar' : 'Vestir'} ${p.nome ?? p.tipo ?? 'peça'}`}
+            style={{ marginRight: 8, borderWidth: 2, borderRadius: 10, padding: 2, borderColor: postas[p.id] ? cor.amora : cor.linha }}>
+            <Image source={{ uri: p.uri }} style={{ width: 72, height: 72 }} resizeMode="contain" />
+          </Pressable>
+        ))}
+      </ScrollView>
+      <Cartao style={{ alignSelf: 'stretch', gap: 8 }}>
+        <Text style={{ fontFamily: fonte.medio, color: cor.suave }}>Refinar com IA (só a peça selecionada, parte de cima)</Text>
+        <TextInput value={token} onChangeText={(t) => { setToken(t); AsyncStorage.setItem(CHAVE_TOKEN, t); }} placeholder="Token do Hugging Face (grátis)"
+          secureTextEntry autoCapitalize="none" accessibilityLabel="Token do Hugging Face" style={s.campo} />
+        <Botao titulo={carregando ? 'Gerando…' : 'Gerar foto com IA'} onPress={gerar}
+          desativado={carregando || !peca || !postas[peca.id] || !iaVesteEssaPeca(peca.categoria)}
+          dica="A IA veste só blusas e casacos; calças e vestidos ficam na prova simples." />
+        {msg.t ? <Aviso texto={msg.t} tipo={msg.erro ? 'erro' : 'ok'} /> : null}
+      </Cartao>
+      {resultado && <Image source={{ uri: resultado }} style={{ width: palco, height: foto.h * k, borderRadius: 12 }} resizeMode="contain" accessibilityLabel="Foto gerada pela IA" />}
+    </ScrollView>
+  );
+}
