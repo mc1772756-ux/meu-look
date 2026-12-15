@@ -4,10 +4,20 @@ const foto = { w: 600, h: 900 };
 
 test('posição inicial fica dentro da foto e respeita a proporção', () => {
   const r = posicaoInicial(foto, { w: 200, h: 100, categoria: 'Parte de cima', tipo: 'Camiseta' });
-  expect(r.h).toBeCloseTo(270);
+  expect(r.w).toBeCloseTo(372);
   expect(r.w / r.h).toBeCloseTo(2);
   expect(r.x).toBeGreaterThanOrEqual(0); expect(r.x + r.w).toBeLessThanOrEqual(600);
   expect(r.y).toBeGreaterThanOrEqual(0); expect(r.y + r.h).toBeLessThanOrEqual(900);
+});
+
+test('parte de cima: centro mais alto em foto de corpo inteiro e nunca passa de 60% da altura', () => {
+  const peca = { w: 100, h: 100, categoria: 'Parte de cima' as const };
+  const meio = posicaoInicial({ w: 600, h: 800 }, peca), inteiro = posicaoInicial({ w: 400, h: 900 }, peca);
+  expect(meio.y).toBeGreaterThanOrEqual(0.2 * 800 - 1);
+  expect((inteiro.y + inteiro.h / 2) / 900).toBeGreaterThan(0.3);
+  expect(meio.y + meio.h).toBeLessThanOrEqual(800);
+  // 
+  expect(posicaoInicial({ w: 600, h: 800 }, { w: 100, h: 400, categoria: 'Parte de cima' }).h).toBeLessThanOrEqual(480);
 });
 
 test('mover não sai da foto e escalar mantém o centro', () => {

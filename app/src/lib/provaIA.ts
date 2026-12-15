@@ -7,15 +7,25 @@ import { limitarEscala } from './camadas';
 
 export type Ret = { x: number; y: number; w: number; h: number };
 
-/** Retângulo inicial da peça (em px da foto exibida), conforme o tipo; mantém a proporção da peça. */
+/**
+ * Retângulo inicial da peça (em px da foto exibida), conforme o tipo; mantém a proporção da peça.
+ * Parte de cima e casacos seguem a largura da foto (ombros ≈ 60% dela); o centro sobe em foto de corpo inteiro.
+ */
 export function posicaoInicial(
   foto: { w: number; h: number }, peca: { w: number; h: number; categoria: Grupo; tipo?: string },
 ): Ret {
-  const [fracH, cy] = posicaoNoProvador(peca.categoria, peca.tipo);
-  const h = foto.h * fracH;
-  const w = h * (peca.w / Math.max(1, peca.h));
+  const prop = peca.w / Math.max(1, peca.h);
+  let [fracH, cy] = posicaoNoProvador(peca.categoria, peca.tipo);
+  let h = foto.h * fracH, w = h * prop, topoMin = 0;
+  if ((peca.categoria === 'Parte de cima' || peca.categoria === 'Casacos') && peca.tipo !== 'Cropped') {
+    w = foto.w * (peca.categoria === 'Casacos' ? 0.72 : 0.62);
+    h = w / prop;
+    if (h > foto.h * 0.6) { h = foto.h * 0.6; w = h * prop; }
+    cy = foto.h / foto.w > 1.6 ? 0.33 : 0.42;
+    topoMin = foto.h * 0.2; // abaixo do queixo: a peça não cobre o rosto
+  }
   const x = Math.min(foto.w - w, Math.max(0, foto.w / 2 - w / 2));
-  const y = Math.min(foto.h - h, Math.max(0, foto.h * cy - h / 2));
+  const y = Math.min(foto.h - h, Math.max(topoMin, foto.h * cy - h / 2));
   return { x, y, w, h };
 }
 

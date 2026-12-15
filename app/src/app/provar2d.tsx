@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { Stack, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fotoAtual, listarPecas, type FotoUsuaria, type Peca } from '../lib/armazenamento';
 import { escalar, iaVesteEssaPeca, mover, posicaoInicial, provarComIA, type Ret } from '../lib/provaIA';
@@ -50,6 +50,7 @@ export default function Provar2D() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12, alignItems: 'center' }}>
+      <Stack.Screen options={{ title: 'Provar em você' }} />
       <View style={{ width: palco, height: foto.h * k, backgroundColor: cor.nude, overflow: 'hidden', borderRadius: 12 }}>
         <Image source={{ uri: foto.uri }} style={{ width: palco, height: foto.h * k }} resizeMode="contain" />
         {pecas.filter((p) => postas[p.id]).map((p) => {
