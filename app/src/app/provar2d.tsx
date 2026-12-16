@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fotoAtual, listarPecas, type FotoUsuaria, type Peca } from '../lib/armazenamento';
 import { escalar, iaVesteEssaPeca, mover, posicaoInicial, provarComIA, type Ret } from '../lib/provaIA';
 import { detectarPose, type Pose } from '../lib/pose';
+import { detectarRoupa } from '../lib/roupaIA';
 import { ajustarAoCorpo, compor, segmentarAuto, type Comprimento, type Rgba } from '../lib/ajusteCorpo';
 import { abrirReduzida, bitmapParaImagem, lerPixels, paraPng } from '../lib/imagem';
 import type { Mascara } from '../lib/silhueta';
@@ -37,7 +38,7 @@ export default function Provar2D() {
   const [carregando, setCarregando] = useState(false);
   const [resultado, setResultado] = useState<string>();
   const [encaixada, setEncaixada] = useState<string>();
-  const base = useRef<{ foto: Rgba; mascara: Mascara; atual: Rgba; pose?: Pose } | null>(null);
+  const base = useRef<{ foto: Rgba; mascara: Mascara; atual: Rgba; pose?: Pose; roupaIA?: Uint8Array | null } | null>(null);
   useEffect(() => { base.current = null; setEncaixada(undefined); }, [foto?.id]);
 
   useFocusEffect(useCallback(() => { fotoAtual().then(setFoto); listarPecas().then(setPecas); }, []));
@@ -66,16 +67,18 @@ export default function Provar2D() {
         const foto0: Rgba = { px: bmp.px, w: bmp.w, h: bmp.h };
         let pose: Pose | null = null;
         try { pose = await detectarPose(bmp.px, bmp.w, bmp.h); } catch { pose = null; }
+        let roupaIA: Uint8Array | null = null;
+        try { roupaIA = await detectarRoupa(bmp.px, bmp.w, bmp.h); } catch { roupaIA = null; }
         const mascara = segmentarAuto(bmp.px, bmp.w, bmp.h, pose ?? undefined);
         if (!mascara) {
           setMsg({ t: 'Não consegui separar você do fundo. Use uma foto de frente, com parede lisa e de cor diferente da roupa; enquanto isso, ajuste a peça com as setas.', erro: true });
           setCarregando(false); return;
         }
-        base.current = { foto: foto0, mascara, atual: foto0, pose: pose ?? undefined };
+        base.current = { foto: foto0, mascara, atual: foto0, pose: pose ?? undefined, roupaIA };
       }
       const b = base.current;
       const g = lerPixels(abrirReduzida(await base64De(peca.uri), 500).img);
-      const r = ajustarAoCorpo(b.mascara, { px: g.px, w: g.w, h: g.h }, comprimentoDe(peca.tipo), 8, b.foto, b.pose);
+      const r = ajustarAoCorpo(b.mascara, { px: g.px, w: g.w, h: g.h }, comprimentoDe(peca.tipo), 8, b.foto, b.pose, b.roupaIA);
       if (!r) { setMsg({ t: 'Não achei seu corpo na foto. Use uma foto de frente com parede lisa; enquanto isso, ajuste a peça com as setas.', erro: true }); }
       else {
         const novo = compor(b.atual, r.saida);

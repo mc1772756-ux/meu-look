@@ -564,7 +564,7 @@ function paleta(f: Rgba, k: Mascara, cx: number, cy: number, r: number, n: numbe
  * Onde está a roupa de cima que a pessoa veste na foto: pixels do corpo, abaixo do pescoço, mais parecidos
  * com as cores do peito do que com a pele (rosto) e a parte de baixo. Fica só a região ligada ao peito.
  */
-export function roupaPorBaixo(f: Rgba, k: Mascara, t: Tronco): { m: Uint8Array; pele: number[]; cima: number[][] } {
+export function roupaPorBaixo(f: Rgba, k: Mascara, t: Tronco, ia?: Uint8Array | null): { m: Uint8Array; pele: number[]; cima: number[][] } {
   const { w, h } = k;
   const yPeito = Math.round(t.ombroY + 0.25 * t.ombroW);
   const yRosto = Math.round(t.topo + 0.6 * (t.pescocoY - t.topo));
@@ -614,6 +614,19 @@ export function roupaPorBaixo(f: Rgba, k: Mascara, t: Tronco): { m: Uint8Array; 
     if (minD(c, fundo) < 22 * 22) continue;
     if (dc < 80 * 80 && dc < minD(c, outros)) m[i] = 1;
     else if (y >= yOmbro0 && y <= yOmbro1 && dc < 110 * 110 && minD(c, pele) > 45 * 45 && minD(c, cabelo) > 40 * 40 && minD(c, baixo.length ? baixo : [[-999, -999, -999]]) > 40 * 40) m[i] = 1;
+  }
+  // rede de roupa (lib/roupaIA): vale no lugar da cor quando cobre o peito (blusa de cor parecida com a pele, manga longa)
+  if (ia && ia.length === w * h) {
+    let n = 0, c = 0;
+    const r = Math.max(2, Math.round(0.2 * t.ombroW));
+    for (let y = yPeito - r; y <= yPeito + r; y += 2) for (let x = Math.round(t.centro[yPeito]) - r; x <= Math.round(t.centro[yPeito]) + r; x += 2) {
+      if (x < 0 || y < 0 || x >= w || y >= h || !k.m[y * w + x]) continue;
+      n++; c += ia[y * w + x];
+    }
+    if (n > 0 && c / n >= 0.5) {
+      m.fill(0);
+      for (let y = t.pescocoY; y <= yMax; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (k.m[i] && ia[i]) m[i] = 1; }
+    }
   }
   // só a região ligada ao peito, com buracos (estampas) preenchidos
   const lig = new Uint8Array(w * h);
@@ -711,7 +724,7 @@ function cobrirResto(out: Uint8ClampedArray, f: Rgba, alvo: Uint8Array, pele: nu
  * Veste `peca` (recorte RGBA) na pessoa da máscara `k`; repete até cobrir sem passar do corpo.
  * Com `foto`, acha a roupa que a pessoa veste e cobre todo o contorno dela.
  */
-export function ajustarAoCorpo(k: Mascara, peca: Rgba, comprimento: Comprimento = 'normal', maxIter = 8, foto?: Rgba, pose?: Pose | null): Ajuste | null {
+export function ajustarAoCorpo(k: Mascara, peca: Rgba, comprimento: Comprimento = 'normal', maxIter = 8, foto?: Rgba, pose?: Pose | null, roupaIA?: Uint8Array | null): Ajuste | null {
   let area = 0;
   for (let i = 0; i < k.m.length; i++) area += k.m[i];
   if (area / k.m.length > 0.58) return null; // fundo não separado: não dá para achar o corpo
@@ -727,7 +740,7 @@ export function ajustarAoCorpo(k: Mascara, peca: Rgba, comprimento: Comprimento 
   const an0 = analisarPeca(peca, cx);
   peca = abrirGola(peca, cx, an0.gc, an0.meia).peca; // modelo da peça: decote aberto
   const an = analisarPeca(peca, cx), br = bracos(t);
-  const rb = foto ? roupaPorBaixo(foto, k, t) : null;
+  const rb = foto ? roupaPorBaixo(foto, k, t, roupaIA) : null;
   let nAlvo = 0;
   if (rb) for (let i = 0; i < rb.m.length; i++) nAlvo += rb.m[i];
   // fechamento: riscos finos que a detecção perdeu (dobra, sombra, costura) entram no alvo

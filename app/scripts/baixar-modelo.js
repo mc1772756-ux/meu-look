@@ -45,4 +45,9 @@ async function baixar({ url, sha256, destino }) {
   console.log(`Modelo salvo em ${destino} (${(b.length / 1e6).toFixed(1)} MB)`);
 }
 
+// Modelo treinado para o app (separa a roupa de cima da pele): vem no próprio repositório, sem download.
+const PROPRIO = { origem: 'modelos-treinados/roupa.onnx', destino: 'public/modelos/roupa.onnx' };
+fs.mkdirSync('public/modelos', { recursive: true });
+fs.copyFileSync(PROPRIO.origem, PROPRIO.destino);
+
 (async () => { for (const m of MODELOS) await baixar(m); })().catch((e) => { console.error(e.message); process.exit(1); });
