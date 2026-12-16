@@ -7,7 +7,8 @@ import { adicionarPeca, salvarImagem } from '../../lib/armazenamento';
 import { CORES, GRUPOS, TIPOS, ehGrupo, type Grupo } from '../../lib/guardaRoupa';
 import { identificarPeca, type Sugestao } from '../../lib/identificar';
 import { TAMANHO_MB, baixado, baixar, reconhecer, suportado, type Palpite } from '../../lib/reconhecer';
-import { aparar, removerFundo, suavizarBorda } from '../../lib/recorte';
+import { detectarRoupa } from '../../lib/roupaIA';
+import { aparar, removerFundoComIA, suavizarBorda } from '../../lib/recorte';
 import { abrirReduzida, bitmapParaImagem, lerPixels, paraPng, pincel, type Bitmap } from '../../lib/imagem';
 import { CamposTamanho, lerMedidasPeca } from '../../components/CamposTamanho';
 import { tamanhoValido } from '../../lib/caimento';
@@ -54,8 +55,10 @@ export default function NovaPeca() {
     });
   }, [orig]);
 
+  const maskIA = useRef<Uint8Array | null>(null);
+
   const recortar = useCallback((b: Bitmap, t: number) => {
-    atual.current = t < 0 ? new Uint8ClampedArray(b.px) : suavizarBorda(removerFundo(b.px, b.w, b.h, t), b.w, b.h);
+    atual.current = t < 0 ? new Uint8ClampedArray(b.px) : suavizarBorda(removerFundoComIA(b.px, b.w, b.h, t, maskIA.current), b.w, b.h);
     setImg(bitmapParaImagem({ px: atual.current, w: b.w, h: b.h }));
     const sug = t < 0 ? null : identificarPeca(atual.current, b.w, b.h);
     setSugestao(sug);
@@ -111,6 +114,15 @@ export default function NovaPeca() {
     }
   }
 
+  // IA de roupa como reforço do recorte por cor (só web); recorta de novo quando a máscara chega
+  useEffect(() => {
+    maskIA.current = null;
+    if (!orig) return;
+    let vivo = true;
+    detectarRoupa(orig.px as Uint8ClampedArray, orig.w, orig.h).then((m) => { if (vivo && m) { maskIA.current = m; recortar(orig, tol); } }).catch(() => {});
+    return () => { vivo = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orig]);
   useEffect(() => { if (orig) recortar(orig, tol); }, [orig, tol, recortar]);
 
   async function escolher(origem: 'camera' | 'galeria') {

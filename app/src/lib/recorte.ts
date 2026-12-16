@@ -95,3 +95,21 @@ export function aparar(px: Uint8ClampedArray, w: number, h: number):
   }
   return { px: out, w: nw, h: nh };
 }
+
+/**
+ * Recorte por cor com reforço da IA: se o corte por cor falha (quase nada some, ou some quase tudo),
+ * usa a máscara da rede de roupa (lib/roupaIA). Com o corte por cor bom, ele vale como sempre.
+ * `ia`: máscara 0/1 do tamanho da foto, ou null quando a IA não está disponível.
+ */
+export function removerFundoComIA(px: Pixels, w: number, h: number, tolerancia: number, ia: Uint8Array | null): Uint8ClampedArray {
+  const cor = removerFundo(px, w, h, tolerancia);
+  if (!ia || ia.length !== w * h) return cor;
+  let cheio = 0, nia = 0;
+  for (let i = 0; i < w * h; i++) { if (cor[i * 4 + 3] > 0) cheio++; nia += ia[i]; }
+  const f = cheio / (w * h), fia = nia / (w * h);
+  const falhou = f > 0.92 || f < 0.04;
+  if (!falhou || fia < 0.05 || fia > 0.9) return cor;
+  const out = new Uint8ClampedArray(px);
+  for (let i = 0; i < w * h; i++) if (!ia[i]) out[i * 4 + 3] = 0;
+  return out;
+}
