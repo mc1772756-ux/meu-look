@@ -56,6 +56,7 @@ export default function NovaPeca() {
   }, [orig]);
 
   const maskIA = useRef<Uint8Array | null>(null);
+  const tolRef = useRef(0);
 
   const recortar = useCallback((b: Bitmap, t: number) => {
     atual.current = t < 0 ? new Uint8ClampedArray(b.px) : suavizarBorda(removerFundoComIA(b.px, b.w, b.h, t, maskIA.current), b.w, b.h);
@@ -123,7 +124,7 @@ export default function NovaPeca() {
     return () => { vivo = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orig]);
-  useEffect(() => { if (orig) recortar(orig, tol); }, [orig, tol, recortar]);
+  useEffect(() => { tolRef.current = tol; if (orig) recortar(orig, tol); }, [orig, tol, recortar]);
 
   async function escolher(origem: 'camera' | 'galeria') {
     setErro('');
