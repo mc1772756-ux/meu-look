@@ -1,12 +1,28 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
 import { ActivityIndicator, Image, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Stack, useFocusEffect } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fotoAtual, listarPecas, type FotoUsuaria, type Peca } from '../lib/armazenamento';
 import { escalar, iaVesteEssaPeca, mover, posicaoInicial, provarComIA, type Ret } from '../lib/provaIA';
+import { ajustarAoCorpo, compor, type Comprimento, type Rgba } from '../lib/ajusteCorpo';
+import { abrirReduzida, bitmapParaImagem, lerPixels, paraPng } from '../lib/imagem';
+import { segmentarPessoa, type Mascara } from '../lib/silhueta';
 import { Aviso, Botao, Cartao, Vazio, cor, fonte, s } from '../components/ui';
 
 const CHAVE_TOKEN = 'provador:tokenHF';
+
+async function base64De(uri: string): Promise<string> {
+  const m = /^data:[^;]+;base64,(.*)$/.exec(uri);
+  if (m) return m[1];
+  if (Platform.OS === 'web') {
+    const blob = await (await fetch(uri)).blob();
+    return await new Promise((ok, err) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = err; r.readAsDataURL(blob); });
+  }
+  const { File } = await import('expo-file-system');
+  return await new File(uri).base64();
+}
+const comprimentoDe = (tipo?: string): Comprimento => (tipo === 'Cropped' ? 'cropped' : tipo === 'Casaco' || tipo === 'Blazer' || tipo === 'Camisa' ? 'longa' : 'normal');
 
 /** Prova híbrida: encaixa as peças na foto (grátis, sem limite) e só as escolhidas vão para a IA. */
 export default function Provar2D() {
@@ -19,6 +35,9 @@ export default function Provar2D() {
   const [msg, setMsg] = useState<{ t: string; erro?: boolean }>({ t: '' });
   const [carregando, setCarregando] = useState(false);
   const [resultado, setResultado] = useState<string>();
+  const [encaixada, setEncaixada] = useState<string>();
+  const base = useRef<{ foto: Rgba; mascara: Mascara; atual: Rgba } | null>(null);
+  useEffect(() => { base.current = null; setEncaixada(undefined); }, [foto?.id]);
 
   useFocusEffect(useCallback(() => { fotoAtual().then(setFoto); listarPecas().then(setPecas); }, []));
   useEffect(() => { AsyncStorage.getItem(CHAVE_TOKEN).then((t) => t && setToken(t)); }, []);
@@ -37,6 +56,29 @@ export default function Provar2D() {
   const passo = foto.w * 0.02;
   const peca = pecas.find((p) => p.id === sel);
 
+  async function encaixar() {
+    if (!peca || !foto) return;
+    setCarregando(true); setMsg({ t: '' });
+    try {
+      if (!base.current) {
+        const f = abrirReduzida(await base64De(foto.uri), 700), bmp = lerPixels(f.img);
+        const foto0: Rgba = { px: bmp.px, w: bmp.w, h: bmp.h };
+        base.current = { foto: foto0, mascara: segmentarPessoa(bmp.px, bmp.w, bmp.h), atual: foto0 };
+      }
+      const g = lerPixels(abrirReduzida(await base64De(peca.uri), 500).img);
+      const r = ajustarAoCorpo(base.current.mascara, { px: g.px, w: g.w, h: g.h }, comprimentoDe(peca.tipo));
+      if (!r) { setMsg({ t: 'Não achei seu corpo na foto. Use uma foto de frente com parede lisa; enquanto isso, ajuste a peça com as setas.', erro: true }); }
+      else {
+        const novo = compor(base.current.atual, r.saida);
+        base.current.atual = novo;
+        setEncaixada(`data:image/png;base64,${paraPng(bitmapParaImagem(novo))}`);
+        setPostas((m) => { const n = { ...m }; delete n[peca.id]; return n; });
+        setMsg({ t: r.cobertura >= 0.9 ? 'Peça encaixada no seu corpo.' : `Encaixada, mas cobre só ${Math.round(r.cobertura * 100)}% do tronco; confira o resultado.` });
+      }
+    } catch (e) { setMsg({ t: e instanceof Error ? e.message : 'Não consegui encaixar.', erro: true }); }
+    setCarregando(false);
+  }
+
   async function gerar() {
     if (!peca) return;
     setCarregando(true); setResultado(undefined); setMsg({ t: '' });
@@ -52,13 +94,18 @@ export default function Provar2D() {
     <ScrollView contentContainerStyle={{ padding: 16, gap: 12, alignItems: 'center' }}>
       <Stack.Screen options={{ title: 'Provar em você' }} />
       <View style={{ width: palco, height: foto.h * k, backgroundColor: cor.nude, overflow: 'hidden', borderRadius: 12 }}>
-        <Image source={{ uri: foto.uri }} style={{ width: palco, height: foto.h * k }} resizeMode="contain" />
+        <Image source={{ uri: encaixada ?? foto.uri }} style={{ width: palco, height: foto.h * k }} resizeMode="contain" />
         {pecas.filter((p) => postas[p.id]).map((p) => {
           const r = postas[p.id];
           return <Image key={p.id} source={{ uri: p.uri }} resizeMode="contain" accessibilityLabel={p.nome ?? p.tipo}
             style={{ position: 'absolute', left: r.x * k, top: r.y * k, width: r.w * k, height: r.h * k, opacity: sel === p.id ? 1 : 0.92 }} />;
         })}
       </View>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Botao titulo={carregando ? 'Encaixando…' : 'Encaixar no meu corpo'} onPress={encaixar} desativado={carregando || !peca || !postas[peca.id]} />
+        {encaixada ? <Botao titulo="Desfazer" tipo="secundario" onPress={() => { base.current = null; setEncaixada(undefined); setMsg({ t: '' }); }} /> : null}
+      </View>
+      {msg.t ? <Aviso texto={msg.t} tipo={msg.erro ? 'erro' : 'ok'} /> : null}
       {sel && postas[sel] && (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
           <Botao titulo="←" tipo="secundario" onPress={() => edita((r) => mover(r, -passo, 0, dim))} />
@@ -85,7 +132,6 @@ export default function Provar2D() {
         <Botao titulo={carregando ? 'Gerando…' : 'Gerar foto com IA'} onPress={gerar}
           desativado={carregando || !peca || !postas[peca.id] || !iaVesteEssaPeca(peca.categoria)}
           dica="A IA veste só blusas e casacos; calças e vestidos ficam na prova simples." />
-        {msg.t ? <Aviso texto={msg.t} tipo={msg.erro ? 'erro' : 'ok'} /> : null}
       </Cartao>
       {resultado && <Image source={{ uri: resultado }} style={{ width: palco, height: foto.h * k, borderRadius: 12 }} resizeMode="contain" accessibilityLabel="Foto gerada pela IA" />}
     </ScrollView>
