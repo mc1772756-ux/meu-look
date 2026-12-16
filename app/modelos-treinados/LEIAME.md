@@ -2,7 +2,9 @@
 
 `roupa.onnx` (~13 MB): MobileNetV3-Large + LR-ASPP (torchvision, BSD), 3 classes (fundo/pele/cabelo, roupa de cima, roupa de baixo), entrada 160×224 RGB 0..1 (normalização já dentro do modelo).
 
-- Dados: Fashionpedia (anotações CC BY 4.0, Jia et al. 2020, https://fashionpedia.github.io), conjunto de validação (1.158 fotos), 100 separadas para teste.
+- Dados: Fashionpedia (anotações CC BY 4.0, Jia et al. 2020, https://fashionpedia.github.io), treino (7.090 fotos) e validação (1.058), com 100 fotos separadas só para teste.
 - Backbone: pesos ImageNet do torchvision (BSD).
-- `prep.py` monta as máscaras; `train.py` treina (CPU, ~17 min). Evitados de propósito: ATR/LIP/CIHP (só pesquisa) e SegFormer da NVIDIA (não comercial).
+- `prep.py` monta as máscaras; `train.py` treina (CPU, ~45 min (train2.py)). Evitados de propósito: ATR/LIP/CIHP (só pesquisa) e SegFormer da NVIDIA (não comercial).
 - Crédito a exibir no app: "Fashionpedia (CC BY 4.0)".
+
+Resultado nas 100 fotos de teste: 96,8% dos pixels certos; roupa de cima IoU 0,76 (Dice 0,87); roupa de baixo IoU 0,53.
