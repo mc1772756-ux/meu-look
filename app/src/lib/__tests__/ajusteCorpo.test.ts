@@ -1,4 +1,4 @@
-import { ajustarAoCorpo, compor, medirTronco, type Rgba } from '../ajusteCorpo';
+import { ajustarAoCorpo, compor, medirTronco, roupaPorBaixo, type Rgba } from '../ajusteCorpo';
 import type { Mascara } from '../silhueta';
 
 /** Pessoa sintética: cabeça (elipse), pescoço fino, ombros largos, tronco e pernas. 400×800. */
@@ -49,4 +49,34 @@ test('compor põe a peça sobre a foto', () => {
   const base: Rgba = { px: new Uint8ClampedArray([10, 10, 10, 255, 10, 10, 10, 255]), w: 2, h: 1 };
   const cima: Rgba = { px: new Uint8ClampedArray([200, 0, 0, 255, 0, 0, 0, 0]), w: 2, h: 1 };
   expect(Array.from(compor(base, cima).px)).toEqual([200, 0, 0, 255, 10, 10, 10, 255]);
+});
+
+/** Foto sintética da mesma pessoa: rosto cor de pele, blusa vermelha comprida (até 470), calça azul. */
+function fotoVestida(k: Mascara): Rgba {
+  const px = new Uint8ClampedArray(k.w * k.h * 4);
+  for (let y = 0; y < k.h; y++) for (let x = 0; x < k.w; x++) {
+    const i = y * k.w + x;
+    const c = !k.m[i] ? [235, 235, 235] : y < 150 ? [205, 160, 135] : y < 470 ? [190, 20, 30] : [40, 60, 120];
+    px.set([c[0], c[1], c[2], 255], i * 4);
+  }
+  return { px, w: k.w, h: k.h };
+}
+
+test('acha a roupa de baixo e a cobre inteira', () => {
+  const k = pessoa(), f = fotoVestida(k);
+  const t = medirTronco(k)!;
+  const { m } = roupaPorBaixo(f, k, t);
+  let achou = 0, errou = 0;
+  for (let i = 0; i < m.length; i++) {
+    const y = Math.floor(i / k.w);
+    if (m[i]) { if (y >= 150 && y < 470) achou++; else errou++; }
+  }
+  expect(achou).toBeGreaterThan(0.9 * 220 * 300);
+  expect(errou).toBeLessThan(0.05 * achou);
+  // peça curta (cropped): o resto da blusa vermelha precisa sumir
+  const r = ajustarAoCorpo(k, peca(), 'cropped', 8, f)!;
+  const fim = compor(f, r.saida);
+  let vermelho = 0;
+  for (let i = 0; i < k.w * k.h; i++) if (fim.px[i * 4] > 170 && fim.px[i * 4 + 1] < 40 && fim.px[i * 4 + 2] < 50) vermelho++;
+  expect(vermelho).toBeLessThan(0.01 * 220 * 300);
 });

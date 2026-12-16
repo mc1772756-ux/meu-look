@@ -66,7 +66,7 @@ export default function Provar2D() {
         base.current = { foto: foto0, mascara: segmentarPessoa(bmp.px, bmp.w, bmp.h), atual: foto0 };
       }
       const g = lerPixels(abrirReduzida(await base64De(peca.uri), 500).img);
-      const r = ajustarAoCorpo(base.current.mascara, { px: g.px, w: g.w, h: g.h }, comprimentoDe(peca.tipo));
+      const r = ajustarAoCorpo(base.current.mascara, { px: g.px, w: g.w, h: g.h }, comprimentoDe(peca.tipo), 8, base.current.foto);
       if (!r) { setMsg({ t: 'Não achei seu corpo na foto. Use uma foto de frente com parede lisa; enquanto isso, ajuste a peça com as setas.', erro: true }); }
       else {
         const novo = compor(base.current.atual, r.saida);
