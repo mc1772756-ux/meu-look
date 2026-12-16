@@ -3,13 +3,16 @@
  * mede pescoço, ombros e barra pela silhueta, deforma a peça linha a linha para a largura do tronco
  * e repete (aumenta ou reduz) até cobrir o tronco sem passar do corpo. Sem ML: usa a máscara de `segmentarPessoa`.
  */
-import type { Mascara } from './silhueta';
+import { segmentarPessoa, type Mascara } from './silhueta';
+import type { Pose } from './pose';
 
 export type Rgba = { px: Uint8ClampedArray; w: number; h: number };
 export type Tronco = {
   topo: number; base: number; pescocoY: number; ombroY: number; ombroW: number;
   /** extremos do corpo por linha (−1 onde não há corpo) e centro suavizado */
   L: Int32Array; R: Int32Array; centro: Float32Array;
+  /** pose detectada (MoveNet), quando houver: ombros e braços vêm dela */
+  pose?: Pose;
 };
 export type Ajuste = { saida: Rgba; cobertura: number; excesso: number; iteracoes: number; barraY: number };
 export type Comprimento = 'cropped' | 'normal' | 'longa';
@@ -24,8 +27,125 @@ function suavizar(v: number[], r: number): number[] {
   });
 }
 
+/** Abertura (erosão e depois dilatação, raio r): some com linhas finas que vazam da pessoa para o fundo. */
+export function abrir(k: Mascara, r: number): Mascara {
+  const { w, h } = k;
+  const passo = (src: Uint8Array, min: boolean, horiz: boolean) => {
+    const o = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let v = min ? 1 : 0;
+      for (let d = -r; d <= r && (min ? v === 1 : v === 0); d++) {
+        const xx = horiz ? x + d : x, yy = horiz ? y : y + d;
+        const q = xx < 0 || yy < 0 || xx >= w || yy >= h ? 0 : src[yy * w + xx];
+        v = min ? Math.min(v, q) : Math.max(v, q);
+      }
+      o[y * w + x] = v;
+    }
+    return o;
+  };
+  const e = passo(passo(k.m, true, true), true, false);
+  return { m: passo(passo(e, false, true), false, false), w, h };
+}
+
+/**
+ * Separa a pessoa do fundo tentando várias sensibilidades: fica a máscara válida (corpo medido, sem vazar
+ * pelas bordas da foto) que inclui mais da pessoa. null se nenhuma servir.
+ */
+/** Fundo por inundação a partir das bordas: passa a vizinhos de cor parecida (aguenta degradê e sombra
+ *  suave, que enganam o ajuste de fundo quando a pessoa ocupa muito da foto). Pessoa = maior região não inundada. */
+export function segmentarPorInundacao(px: Uint8ClampedArray | Uint8Array, w: number, h: number, passo: number): Mascara {
+  const fundo = new Uint8Array(w * h), fila = new Int32Array(w * h);
+  let ini = 0, fim = 0;
+  const por = (p: number) => { if (!fundo[p]) { fundo[p] = 1; fila[fim++] = p; } };
+  // sementes: bordas com cor de fundo (a de cima e as laterais); a pessoa costuma encostar embaixo
+  const refs = [0, w >> 1, w - 1, (h >> 1) * w, (h >> 1) * w + w - 1].map((p) => [px[p * 4], px[p * 4 + 1], px[p * 4 + 2]]);
+  const ehFundo = (p: number) => refs.some((r) => Math.abs(px[p * 4] - r[0]) + Math.abs(px[p * 4 + 1] - r[1]) + Math.abs(px[p * 4 + 2] - r[2]) < 60);
+  for (let x = 0; x < w; x++) { por(x); if (ehFundo((h - 1) * w + x)) por((h - 1) * w + x); }
+  for (let y = 0; y < h; y++) { if (ehFundo(y * w)) por(y * w); if (ehFundo(y * w + w - 1)) por(y * w + w - 1); }
+  const perto = (a: number, b: number) => {
+    const i = a * 4, j = b * 4;
+    return Math.abs(px[i] - px[j]) + Math.abs(px[i + 1] - px[j + 1]) + Math.abs(px[i + 2] - px[j + 2]) <= passo;
+  };
+  while (ini < fim) {
+    const p = fila[ini++], x = p % w;
+    if (x > 0 && perto(p, p - 1)) por(p - 1);
+    if (x < w - 1 && perto(p, p + 1)) por(p + 1);
+    if (p >= w && perto(p, p - w)) por(p - w);
+    if (p < w * (h - 1) && perto(p, p + w)) por(p + w);
+  }
+  // pessoa = maior região conexa fora do fundo, com buracos preenchidos
+  const m = new Uint8Array(w * h), rot = new Int32Array(w * h);
+  let melhor = 0, melhorN = 0, id = 0;
+  for (let s = 0; s < w * h; s++) {
+    if (fundo[s] || rot[s]) continue;
+    id++; let n = 0; ini = 0; fim = 0; rot[s] = id; fila[fim++] = s;
+    while (ini < fim) {
+      const p = fila[ini++], x = p % w; n++;
+      for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w])
+        if (q >= 0 && q < w * h && !fundo[q] && !rot[q]) { rot[q] = id; fila[fim++] = q; }
+    }
+    if (n > melhorN) { melhorN = n; melhor = id; }
+  }
+  for (let p = 0; p < w * h; p++) m[p] = rot[p] === melhor && melhor > 0 ? 1 : 0;
+  return { m, w, h };
+}
+
+/** Com pose: o miolo do tronco (entre ombros e quadris) precisa estar quase todo na máscara. */
+function troncoCheio(k: Mascara, pose?: Pose | null): boolean {
+  if (!pose) return true;
+  const a = pose[5], b = pose[6], c = pose[11], d = pose[12];
+  if (![a, b, c, d].every((q) => q && q.s >= OK)) return true;
+  const x0 = Math.round(Math.max(Math.min(a.x, b.x), Math.min(c.x, d.x))), x1 = Math.round(Math.min(Math.max(a.x, b.x), Math.max(c.x, d.x)));
+  const y0 = Math.round((a.y + b.y) / 2), y1 = Math.round((c.y + d.y) / 2);
+  const mx = Math.round((x1 - x0) * 0.15), my = Math.round((y1 - y0) * 0.1);
+  let n = 0, t = 0;
+  for (let y = Math.max(0, y0 + my); y < Math.min(k.h, y1 - my); y += 2) for (let x = Math.max(0, x0 + mx); x < Math.min(k.w, x1 - mx); x += 2) { t++; n += k.m[y * k.w + x]; }
+  return t === 0 || n / t >= 0.9;
+}
+
+export function segmentarAuto(px: Uint8ClampedArray | Uint8Array, w: number, h: number, pose?: Pose | null): Mascara | null {
+  let melhor: Mascara | null = null, melhorArea = 0;
+  const candidatas: (() => Mascara)[] = [3, 5, 8, 10, 14, 20, 28].map((tol) => () => segmentarPessoa(px, w, h, tol));
+  for (const passo of [6, 9, 12]) candidatas.push(() => segmentarPorInundacao(px, w, h, passo));
+  for (let c = 0; c < candidatas.length; c++) {
+    if (c === 7 && melhor) break; // inundação só quando o ajuste de fundo falhou
+    let k = abrir(candidatas[c](), 3);
+    if (pose) k = podarSoPose(k, pose);
+    let a = 0, b = 0, nb = 0;
+    for (let i = 0; i < k.m.length; i++) a += k.m[i];
+    for (let y = 0; y < h; y++) { b += k.m[y * w] + k.m[y * w + w - 1]; nb += 2; }
+    for (let x = 0; x < w; x++) { b += k.m[x]; nb++; }
+    const area = a / k.m.length;
+    if (area > 0.58 || area < 0.05 || b / nb > 0.08 || !troncoCheio(k, pose) || !medirTronco(k, pose)) continue;
+    if (area > melhorArea) { melhor = k; melhorArea = area; }
+  }
+  return melhor;
+}
+
+const OK = 0.3;
+/** Tronco a partir da pose: ombros pelos pontos dos ombros, centro pela linha ombros→quadris. */
+function troncoPelaPose(pose: Pose, L: Int32Array, R: Int32Array, topo: number, base: number, h: number): Tronco | null {
+  const a = pose[5], b = pose[6];
+  if (!a || !b || a.s < OK || b.s < OK) return null;
+  const dist = Math.hypot(a.x - b.x, a.y - b.y);
+  if (dist < 20) return null;
+  const ombroY = Math.round((a.y + b.y) / 2), mx = (a.x + b.x) / 2;
+  const ombroW = dist * 1.32;
+  const pescocoY = Math.max(topo + 1, Math.round(ombroY - 0.32 * dist));
+  const qa = pose[11], qb = pose[12];
+  const temQuadril = qa && qb && qa.s >= OK && qb.s >= OK;
+  const qy = temQuadril ? (qa.y + qb.y) / 2 : ombroY + dist * 1.6, qx = temQuadril ? (qa.x + qb.x) / 2 : mx;
+  const centro = new Float32Array(h);
+  for (let y = 0; y < h; y++) {
+    const t = Math.min(1.2, Math.max(0, (y - ombroY) / Math.max(1, qy - ombroY)));
+    centro[y] = mx + (qx - mx) * t;
+  }
+  if (ombroY <= topo || ombroY >= base) return null;
+  return { topo, base, pescocoY, ombroY, ombroW, L, R, centro, pose };
+}
+
 /** Pescoço, ombros e largura dos ombros pela silhueta. null se não achar uma pessoa de pé. */
-export function medirTronco(k: Mascara): Tronco | null {
+export function medirTronco(k: Mascara, pose?: Pose | null): Tronco | null {
   const { m, w, h } = k;
   const L = new Int32Array(h).fill(-1), R = new Int32Array(h).fill(-1);
   let topo = -1, base = -1;
@@ -38,19 +158,34 @@ export function medirTronco(k: Mascara): Tronco | null {
   if (topo < 0) return null;
   const H = base - topo + 1;
   if (H < 60) return null;
+  const pTronco = pose ? troncoPelaPose(pose, L, R, topo, base, h) : null;
+  if (pTronco) return pTronco;
   const W = suavizar(Array.from({ length: h }, (_, y) => (L[y] < 0 ? 0 : R[y] - L[y] + 1)), Math.max(1, Math.round(H * 0.006)));
-  // ombros: largura máxima na metade de cima da silhueta; a linha dos ombros é onde ela chega a 90%
-  let ombroW = 0;
-  const meio = topo + Math.round(H * 0.5);
-  for (let y = topo; y <= meio; y++) ombroW = Math.max(ombroW, W[y]);
-  let ombroY = topo;
-  for (let y = topo; y <= meio; y++) if (W[y] >= 0.9 * ombroW) { ombroY = y; break; }
-  if (ombroW < 20 || ombroY - topo < H * 0.08) return null;
-  // pescoço: o ponto mais estreito depois da cabeça, se houver um vão claro; senão, proporção do corpo
-  let pescocoY = Math.round(ombroY - 0.22 * ombroW), minW = Infinity, maxCab = 0;
-  for (let y = topo; y <= ombroY; y++) {
-    maxCab = Math.max(maxCab, W[y]);
-    if (y > topo + H * 0.05 && W[y] < minW) { minW = W[y]; if (minW < 0.8 * maxCab) pescocoY = y; }
+  // 1º: pescoço com vão claro (cabeça/cabelo mais largos acima, ombros bem mais largos abaixo)
+  let pescocoY = -1, ombroW = 0, ombroY = topo, melhorW = Infinity;
+  for (let y = Math.round(topo + H * 0.06); y <= topo + H * 0.42; y++) {
+    let acima = 0, abaixo = 0;
+    for (let k2 = topo; k2 < y; k2++) acima = Math.max(acima, W[k2]);
+    for (let k2 = y; k2 <= Math.min(base, y + Math.round(H * 0.2)); k2++) abaixo = Math.max(abaixo, W[k2]);
+    if (W[y] > 5 && W[y] < 0.8 * acima && W[y] * 1.7 < abaixo && W[y] < melhorW) { melhorW = W[y]; pescocoY = y; }
+  }
+  if (pescocoY >= 0) {
+    for (let y = pescocoY; y <= Math.min(base, pescocoY + Math.round(H * 0.2)); y++) ombroW = Math.max(ombroW, W[y]);
+    ombroY = pescocoY;
+    for (let y = pescocoY; y <= base; y++) if (W[y] >= 0.9 * ombroW) { ombroY = y; break; }
+    if (ombroW < 20) return null;
+  } else {
+    // 2º (cabelo cobre o pescoço): largura máxima na metade de cima; ombros onde ela chega a 90%
+    const meio = topo + Math.round(H * 0.5);
+    for (let y = topo; y <= meio; y++) ombroW = Math.max(ombroW, W[y]);
+    for (let y = topo; y <= meio; y++) if (W[y] >= 0.9 * ombroW) { ombroY = y; break; }
+    if (ombroW < 20 || ombroY - topo < H * 0.08) return null;
+    pescocoY = Math.round(ombroY - 0.22 * ombroW);
+    let minW = Infinity, maxCab = 0;
+    for (let y = topo; y <= ombroY; y++) {
+      maxCab = Math.max(maxCab, W[y]);
+      if (y > topo + H * 0.05 && W[y] < minW) { minW = W[y]; if (minW < 0.8 * maxCab) pescocoY = y; }
+    }
   }
   pescocoY = Math.min(ombroY - 1, Math.max(topo + Math.round(H * 0.05), pescocoY));
   const c0 = Array.from({ length: h }, (_, y) => (L[y] < 0 ? NaN : (L[y] + R[y]) / 2));
@@ -153,7 +288,7 @@ function analisarPeca(g: Rgba, cx: Caixa): Analise {
     if (a >= 0 && r >= gh * 0.2 && r < gh * 0.8) { gc += (a + b) / 2; nc++; }
   }
   gc = nc ? gc / nc : (cx.x0 + cx.x1) / 2;
-  for (let r = Math.floor(gh * 0.6); r < gh * 0.92; r++) if (gl[r] >= 0) meias.push((gr[r] - gl[r] + 1) / 2);
+  for (let r = Math.floor(gh * 0.4); r < gh * 0.7; r++) if (gl[r] >= 0) meias.push((gr[r] - gl[r] + 1) / 2);
   meias.sort((x, y) => x - y);
   const meia = meias.length ? meias[Math.floor(meias.length / 2)] : (cx.x1 - cx.x0 + 1) / 2;
   const mangas: Analise['mangas'] = [];
@@ -166,7 +301,9 @@ function analisarPeca(g: Rgba, cx: Caixa): Analise {
       n++; mx += x; my += y; pts.push(x, y);
       if ((x - gc) * s < meia * 1.3) { ax += x; ay += y; na++; }
     }
-    if (n < 0.02 * gh * meia * 2 || !na) { mangas.push(null); continue; }
+    let alcanceX = 0;
+    for (let i = 0; i < pts.length; i += 2) alcanceX = Math.max(alcanceX, (pts[i] - gc) * s - meia);
+    if (n < 0.04 * gh * meia * 2 || !na || alcanceX < 0.3 * meia) { mangas.push(null); continue; }
     mx /= n; my /= n;
     const piv = { x: gc + s * meia, y: ay / na };
     // eixo: do ponto de ligação ao centro da manga (o eixo principal falha em manga curta, mais larga que longa)
@@ -184,6 +321,19 @@ function analisarPeca(g: Rgba, cx: Caixa): Analise {
 function bracos(t: Tronco): { piv: Pt; dir: Pt; meia: number }[] {
   const res: { piv: Pt; dir: Pt; meia: number }[] = [];
   const meia = 0.11 * t.ombroW;
+  if (t.pose) {
+    // lado esquerdo da imagem = o ombro com menor x
+    const [o1, o2] = [t.pose[5], t.pose[6]];
+    const esq = o1.x < o2.x ? [5, 7] : [6, 8], dir = o1.x < o2.x ? [6, 8] : [5, 7];
+    for (const [io, ic] of [esq, dir]) {
+      const o = t.pose[io], c = t.pose[ic];
+      if (c && c.s >= OK) {
+        const d = Math.hypot(c.x - o.x, c.y - o.y) || 1;
+        res.push({ piv: { x: o.x, y: o.y }, dir: { x: (c.x - o.x) / d, y: (c.y - o.y) / d }, meia });
+      } else res.push({ piv: { x: o.x, y: o.y }, dir: { x: 0, y: 1 }, meia });
+    }
+    return res;
+  }
   for (const s of [-1, 1]) {
     const y0 = Math.round(t.ombroY + 0.15 * t.ombroW), y1 = Math.min(t.base, Math.round(t.ombroY + 1.0 * t.ombroW));
     let n = 0, sy = 0, sx = 0, syy = 0, sxy = 0;
@@ -195,10 +345,44 @@ function bracos(t: Tronco): { piv: Pt; dir: Pt; meia: number }[] {
     const b = n > 5 ? (n * sxy - sy * sx) / Math.max(1e-6, n * syy - sy * sy) : 0;
     const a = n > 5 ? (sx - b * sy) / n : t.centro[t.ombroY] + s * t.ombroW / 2;
     const yP = t.ombroY + 0.05 * t.ombroW;
+    const borda = a + b * yP, c = t.centro[Math.round(yP)];
+    if (n <= 5 || Math.abs(b) > 0.8 || Math.abs(borda - c) > 0.75 * t.ombroW) {
+      // braço levantado ou fora da silhueta: manga cai para baixo, rente ao ombro
+      const d = Math.hypot(0.15, 1);
+      res.push({ piv: { x: c + s * (0.5 * t.ombroW - meia), y: yP }, dir: { x: (s * 0.15) / d, y: 1 / d }, meia });
+      continue;
+    }
     const len = Math.hypot(b, 1);
-    res.push({ piv: { x: a + b * yP - s * meia, y: yP }, dir: { x: b / len, y: 1 / len }, meia });
+    res.push({ piv: { x: borda - s * meia, y: yP }, dir: { x: b / len, y: 1 / len }, meia });
   }
   return res;
+}
+
+/** Poda pela pose antes de medir: fora da faixa x dos pontos do corpo (com folga de meio ombro), fundo. */
+export function podarSoPose(k: Mascara, pose: Pose): Mascara {
+  const pts = pose.filter((q) => q && q.s >= OK);
+  const a = pose[5], b = pose[6];
+  if (pts.length < 4 || !a || !b || a.s < OK || b.s < OK) return k;
+  const d = Math.hypot(a.x - b.x, a.y - b.y);
+  const minX = Math.min(...pts.map((q) => q.x)) - 0.5 * d, maxX = Math.max(...pts.map((q) => q.x)) + 0.5 * d;
+  const m = new Uint8Array(k.m);
+  for (let y = 0; y < k.h; y++) for (let x = 0; x < k.w; x++) if (x < minX || x > maxX) m[y * k.w + x] = 0;
+  return { m, w: k.w, h: k.h };
+}
+
+/** Zera a máscara, do pescoço para baixo, fora da faixa dos pontos de ombros, braços e quadris (com folga). */
+function podarPelaPose(k: Mascara, t: Tronco): Mascara {
+  const p = t.pose!, m = new Uint8Array(k.m);
+  const pts = [5, 6, 7, 8, 9, 10, 11, 12].map((i) => p[i]).filter((q) => q && q.s >= OK);
+  if (pts.length < 2) return k;
+  const minX = Math.min(...pts.map((q) => q.x)), maxX = Math.max(...pts.map((q) => q.x));
+  const quadris = [p[11], p[12]].filter((q) => q && q.s >= OK);
+  const yQ = quadris.length ? Math.min(...quadris.map((q) => q.y)) : Infinity;
+  for (let y = Math.max(0, t.pescocoY); y < k.h; y++) {
+    const folga = (y < yQ - 0.2 * t.ombroW ? 0.14 : 0.32) * t.ombroW;
+    for (let x = 0; x < k.w; x++) if (x < minX - folga || x > maxX + folga) m[y * k.w + x] = 0;
+  }
+  return { m, w: k.w, h: k.h };
 }
 
 /** Uma passada: desenha a peça deformada (tronco linha a linha + mangas giradas na direção dos braços). */
@@ -210,7 +394,17 @@ function renderizar(k: Mascara, t: Tronco, g: Rgba, cx: Caixa, an: Analise, br: 
   const sx = (t.ombroW * 0.78 * p.margem) / Math.max(1, 2 * meia);
   const yTop = t.pescocoY + 0.25 * (t.ombroY - t.pescocoY);
   const sy = (p.barra - yTop) / gh;
-  const dentroCorpo = (x: number, y: number) => t.L[y] >= 0 && x >= t.L[y] - 2 && x <= t.R[y] + 2;
+  // dentro do corpo: máscara dilatada 2 px (com braço levantado ou cabelo, os extremos da linha enganam)
+  const dil = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (k.m[y * w + x]) {
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const xx = x + dx, yy = y + dy;
+      if (xx >= 0 && yy >= 0 && xx < w && yy < h) dil[yy * w + xx] = 1;
+    }
+  }
+  // no meio do tronco a peça entra mesmo onde a máscara falhou (roupa branca em parede branca)
+  const dentroCorpo = (x: number, y: number) => dil[y * w + x] === 1
+    || (y >= yTop && y < t.ombroY + 1.3 * t.ombroW && t.L[y] >= 0 && x >= t.L[y] && x <= t.R[y] && Math.abs(x - t.centro[y]) < 0.35 * t.ombroW);
   // topo do corpo em cada coluna (ombros caem a partir do pescoço): a peça assenta nele
   const topoCol = new Float32Array(w).fill(yTop);
   for (let x = 0; x < w; x++) {
@@ -234,7 +428,7 @@ function renderizar(k: Mascara, t: Tronco, g: Rgba, cx: Caixa, an: Analise, br: 
       const r = ((y - tp) / Math.max(1, p.barra - tp)) * gh;
       if (r < 0 || r > gh - 1) continue;
       const gx = gc + (x - c) / sxl;
-      if (Math.abs(gx - gc) > meia * 1.1 || !dentroCorpo(x, y)) continue;
+      if ((Math.abs(gx - gc) > meia * 1.1 && r > gh * 0.12) || !dentroCorpo(x, y)) continue;
       amostrar(g, gx, cx.y0 + r, out, (y * w + x) * 4);
     }
   }
@@ -370,30 +564,56 @@ function paleta(f: Rgba, k: Mascara, cx: number, cy: number, r: number, n: numbe
  * Onde está a roupa de cima que a pessoa veste na foto: pixels do corpo, abaixo do pescoço, mais parecidos
  * com as cores do peito do que com a pele (rosto) e a parte de baixo. Fica só a região ligada ao peito.
  */
-export function roupaPorBaixo(f: Rgba, k: Mascara, t: Tronco): { m: Uint8Array; pele: number[] } {
+export function roupaPorBaixo(f: Rgba, k: Mascara, t: Tronco): { m: Uint8Array; pele: number[]; cima: number[][] } {
   const { w, h } = k;
   const yPeito = Math.round(t.ombroY + 0.25 * t.ombroW);
   const yRosto = Math.round(t.topo + 0.6 * (t.pescocoY - t.topo));
   const yBaixo = Math.min(t.base - 4, Math.round(t.ombroY + 1.75 * t.ombroW));
-  const cima = paleta(f, k, t.centro[yPeito], yPeito, 0.1 * t.ombroW, 4);
-  const pele = paleta(f, k, t.centro[yRosto], yRosto, 0.06 * t.ombroW, 2);
+  // rosto pelo nariz da pose quando houver (cabeça inclinada sai do centro do tronco)
+  const nariz = t.pose?.[0];
+  const pele = nariz && nariz.s >= OK
+    ? paleta(f, k, nariz.x, nariz.y + 0.06 * t.ombroW, 0.05 * t.ombroW, 2)
+    : paleta(f, k, t.centro[yRosto], yRosto, 0.06 * t.ombroW, 2);
+  // cores do peito parecidas com a pele (decote, braço na frente) não são roupa
+  const cima0 = paleta(f, k, t.centro[yPeito], yPeito, 0.1 * t.ombroW, 4);
+  const semPele = cima0.filter((c) => !pele.some((q) => d2(c, q) < 40 * 40));
+  const cima = semPele.length ? semPele : cima0;
   let baixo = paleta(f, k, t.centro[yBaixo], yBaixo, 0.06 * t.ombroW, 3, 0.6 * t.ombroW);
   // parte de baixo igual à de cima (roupa longa, mesma cor ou foto cortada): ignora
   if (baixo.every((b) => cima.some((c) => d2(b, c) < 30 * 30))) baixo = [];
   const yCab = Math.round(t.topo + 0.12 * (t.pescocoY - t.topo));
   const cabelo = paleta(f, k, t.centro[yCab], yCab, 0.05 * t.ombroW, 2, 0.15 * t.ombroW);
+  // cor do fundo (cantos de cima): onde a máscara vazou para o fundo, não é roupa
+  const fundo: number[][] = [];
+  for (const [fx, fy] of [[0.03, 0.03], [0.97, 0.03], [0.03, 0.3], [0.97, 0.3]]) {
+    const i = (Math.round(fy * (h - 1)) * w + Math.round(fx * (w - 1))) * 4;
+    fundo.push([f.px[i], f.px[i + 1], f.px[i + 2]]);
+  }
   const outros = [...pele, ...baixo];
-  const yMax = Math.min(h - 1, Math.round(t.ombroY + 1.6 * t.ombroW));
-  const m = new Uint8Array(w * h);
   const minD = (a: number[], ps: number[][]) => ps.reduce((mn, q) => Math.min(mn, d2(a, q)), Infinity);
+  let yMax = Math.min(h - 1, Math.round(t.ombroY + 1.6 * t.ombroW));
+  {
+    const run = Math.max(3, Math.round(0.03 * t.ombroW));
+    let seguidos = 0;
+    for (let y = Math.round(t.ombroY + 0.3 * t.ombroW); y <= yMax; y++) {
+      const x = Math.round(t.centro[y]), i = y * w + x;
+      const c = [f.px[i * 4], f.px[i * 4 + 1], f.px[i * 4 + 2]];
+      seguidos = k.m[i] && pele.length && minD(c, pele) < 40 * 40 ? seguidos + 1 : 0;
+      if (seguidos >= run) { yMax = Math.min(yMax, y - run + Math.round(0.02 * t.ombroW)); break; }
+    }
+  }
+  const qa = t.pose?.[11], qb = t.pose?.[12];
+  if (qa && qb && qa.s >= OK && qb.s >= OK) yMax = Math.min(yMax, Math.round((qa.y + qb.y) / 2 + 0.15 * t.ombroW));
+  const m = new Uint8Array(w * h);
   const yOmbro0 = Math.round(t.pescocoY + 0.3 * (t.ombroY - t.pescocoY)), yOmbro1 = Math.round(t.ombroY + 0.6 * t.ombroW);
   for (let y = t.pescocoY; y <= yMax; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x;
     if (!k.m[i]) continue;
     const c = [f.px[i * 4], f.px[i * 4 + 1], f.px[i * 4 + 2]];
     const dc = minD(c, cima);
+    if (minD(c, fundo) < 22 * 22) continue;
     if (dc < 80 * 80 && dc < minD(c, outros)) m[i] = 1;
-    else if (y >= yOmbro0 && y <= yOmbro1 && minD(c, pele) > 45 * 45 && minD(c, cabelo) > 40 * 40 && minD(c, baixo.length ? baixo : [[-999, -999, -999]]) > 40 * 40) m[i] = 1;
+    else if (y >= yOmbro0 && y <= yOmbro1 && dc < 110 * 110 && minD(c, pele) > 45 * 45 && minD(c, cabelo) > 40 * 40 && minD(c, baixo.length ? baixo : [[-999, -999, -999]]) > 40 * 40) m[i] = 1;
   }
   // só a região ligada ao peito, com buracos (estampas) preenchidos
   const lig = new Uint8Array(w * h);
@@ -417,8 +637,13 @@ export function roupaPorBaixo(f: Rgba, k: Mascara, t: Tronco): { m: Uint8Array; 
       if (j >= 0 && !lig[j] && !fora[j]) { fora[j] = 1; fila.push(j); }
     }
   }
-  for (let i = 0; i < w * h; i++) if (!fora[i] && k.m[i]) lig[i] = 1;
-  return { m: lig, pele: pele[0] ?? [200, 160, 140] };
+  // buraco = estampa/logo da roupa; pele (barriga entre top e calça, braço encostado) não entra
+  for (let i = 0; i < w * h; i++) {
+    if (fora[i] || !k.m[i] || lig[i]) continue;
+    const c = [f.px[i * 4], f.px[i * 4 + 1], f.px[i * 4 + 2]];
+    if (minD(c, pele) > 45 * 45) lig[i] = 1;
+  }
+  return { m: lig, pele: pele[0] ?? [200, 160, 140], cima };
 }
 
 /**
@@ -433,26 +658,6 @@ function cobrirResto(out: Uint8ClampedArray, f: Rgba, alvo: Uint8Array, pele: nu
   for (let i = 0; i < w * h; i++) if (out[i * 4 + 3] >= 200) { pr += out[i * 4]; pg += out[i * 4 + 1]; pb += out[i * 4 + 2]; pn++; }
   if (!pn) return;
   const corPeca = [pr / pn, pg / pn, pb / pn];
-  // distância (em passos) até a peça, só dentro do que falta cobrir
-  const dist = new Int32Array(w * h).fill(-1);
-  let borda: number[] = [];
-  for (let i = 0; i < w * h; i++) {
-    if (!falta(i)) continue;
-    const x = i % w;
-    for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
-      if (j >= 0 && j < w * h && out[j * 4 + 3] >= 200) { dist[i] = 1; borda.push(i); break; }
-    }
-  }
-  for (let d = 2; d <= alcance && borda.length; d++) {
-    const prox: number[] = [];
-    for (const i of borda) {
-      const x = i % w;
-      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
-        if (j >= 0 && j < w * h && dist[j] < 0 && falta(j)) { dist[j] = d; prox.push(j); }
-      }
-    }
-    borda = prox;
-  }
   // brilho suavizado da foto (média em janela) para sombrear
   const lum = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) lum[i] = 0.3 * f.px[i * 4] + 0.59 * f.px[i * 4 + 1] + 0.11 * f.px[i * 4 + 2];
@@ -460,6 +665,7 @@ function cobrirResto(out: Uint8ClampedArray, f: Rgba, alvo: Uint8Array, pele: nu
   for (let i = 0; i < w * h; i++) if (falta(i)) { soma += lum[i]; n++; }
   if (!n) return;
   const media = soma / n || 1, r = 5;
+  const barraMax = Math.max(2, Math.round(alcance * 0.4));
   const orig = new Uint8ClampedArray(out); // peça como desenhada, antes do preenchimento
   for (let i = 0; i < w * h; i++) {
     if (!falta(i)) continue;
@@ -470,25 +676,33 @@ function cobrirResto(out: Uint8ClampedArray, f: Rgba, alvo: Uint8Array, pele: nu
       if (xx >= 0 && yy >= 0 && xx < w && yy < h) { s += lum[yy * w + xx]; c++; }
     }
     const k = Math.min(1.25, Math.max(0.7, 0.55 + 0.45 * (s / c) / media));
+    // cor da peça só onde o tecido continuaria: logo abaixo da barra (pouco) ou numa fresta entre duas partes;
+    // no resto (ombro de uma blusa antiga mais larga, barra de uma blusa antiga mais comprida) vira pele
+    const ate = (dx: number, dy: number, D: number) => {
+      for (let d = 1; d <= D; d++) {
+        const ex = x + dx * d, ey = y + dy * d;
+        if (ex < 0 || ey < 0 || ex >= w || ey >= h) return -1;
+        if (orig[(ey * w + ex) * 4 + 3] >= 200) return d;
+      }
+      return -1;
+    };
     let base = pele;
-    if (dist[i] > 0 && !decote(x, y)) {
-      base = corPeca;
-      // textura: espelha a peça na borda mais próxima (acima, ao lado), como se o tecido continuasse
-      const D = alcance + 2;
-      busca: for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) {
-        for (let d = 1; d <= D; d++) {
-          const ex = x + dx * d, ey = y + dy * d;
-          if (ex < 0 || ey < 0 || ex >= w || ey >= h) break;
-          if (orig[(ey * w + ex) * 4 + 3] >= 200) {
-            const sx2 = ex + dx * (d - 1), sy2 = ey + dy * (d - 1); // reflexo: mesma distância para dentro
-            if (sx2 >= 0 && sy2 >= 0 && sx2 < w && sy2 < h && orig[(sy2 * w + sx2) * 4 + 3] >= 200) {
-              const j = (sy2 * w + sx2) * 4; base = [orig[j], orig[j + 1], orig[j + 2]];
-            }
-            break busca;
-          }
+    if (!decote(x, y)) {
+      const du = ate(0, -1, barraMax), dl = ate(-1, 0, alcance), dr = ate(1, 0, alcance);
+      let dir: [number, number, number] | null = null;
+      if (du > 0) dir = [0, -1, du];
+      else if (dl > 0 && dr > 0) dir = dl <= dr ? [-1, 0, dl] : [1, 0, dr];
+      if (dir) {
+        base = corPeca;
+        // textura: espelha a peça na borda, como se o tecido continuasse
+        const [dx, dy, d] = dir;
+        const sx2 = x + dx * (2 * d - 1), sy2 = y + dy * (2 * d - 1);
+        if (sx2 >= 0 && sy2 >= 0 && sx2 < w && sy2 < h && orig[(sy2 * w + sx2) * 4 + 3] >= 200) {
+          const j = (sy2 * w + sx2) * 4; base = [orig[j], orig[j + 1], orig[j + 2]];
         }
       }
     }
+    if (base === pele && d2([f.px[i * 4], f.px[i * 4 + 1], f.px[i * 4 + 2]], pele) < 60 * 60) continue; // já é pele: fica a foto
     out[i * 4] = Math.min(255, base[0] * k); out[i * 4 + 1] = Math.min(255, base[1] * k); out[i * 4 + 2] = Math.min(255, base[2] * k); out[i * 4 + 3] = 255;
   }
 }
@@ -497,19 +711,27 @@ function cobrirResto(out: Uint8ClampedArray, f: Rgba, alvo: Uint8Array, pele: nu
  * Veste `peca` (recorte RGBA) na pessoa da máscara `k`; repete até cobrir sem passar do corpo.
  * Com `foto`, acha a roupa que a pessoa veste e cobre todo o contorno dela.
  */
-export function ajustarAoCorpo(k: Mascara, peca: Rgba, comprimento: Comprimento = 'normal', maxIter = 8, foto?: Rgba): Ajuste | null {
+export function ajustarAoCorpo(k: Mascara, peca: Rgba, comprimento: Comprimento = 'normal', maxIter = 8, foto?: Rgba, pose?: Pose | null): Ajuste | null {
   let area = 0;
   for (let i = 0; i < k.m.length; i++) area += k.m[i];
   if (area / k.m.length > 0.58) return null; // fundo não separado: não dá para achar o corpo
-  const t = medirTronco(k), cx = caixa(peca);
+  let t = medirTronco(k, pose);
+  const cx = caixa(peca);
   if (!t || !cx) return null;
+  if (t.pose) {
+    // com pose: corta da máscara o que vaza para o fundo longe dos ombros, braços e quadris
+    k = podarPelaPose(k, t);
+    t = medirTronco(k, pose);
+    if (!t) return null;
+  }
   const an0 = analisarPeca(peca, cx);
   peca = abrirGola(peca, cx, an0.gc, an0.meia).peca; // modelo da peça: decote aberto
   const an = analisarPeca(peca, cx), br = bracos(t);
   const rb = foto ? roupaPorBaixo(foto, k, t) : null;
   let nAlvo = 0;
   if (rb) for (let i = 0; i < rb.m.length; i++) nAlvo += rb.m[i];
-  const alvoM = rb && nAlvo > 0.02 * area ? rb.m : null;
+  // fechamento: riscos finos que a detecção perdeu (dobra, sombra, costura) entram no alvo
+  const alvoM = rb && nAlvo > 0.02 * area ? fecharMascara(rb.m, k, Math.max(2, Math.round(0.03 * t.ombroW))) : null;
   const p: Par = { margem: 1.0, barra: Math.min(t.base - 2, t.ombroY + COMP[comprimento] * t.ombroW) };
   const barraMax = t.base - 2;
   if (alvoM) {
@@ -529,11 +751,39 @@ export function ajustarAoCorpo(k: Mascara, peca: Rgba, comprimento: Comprimento 
     melhor = r;
   }
   const cobertura = melhor.cobertura;
-  fecharFrestas(melhor.out, k, Math.round(0.1 * t.ombroW));
+  fecharFrestas(melhor.out, k, Math.round(0.18 * t.ombroW));
   if (foto && alvoM) cobrirResto(melhor.out, foto, alvoM, rb!.pele, Math.round(0.3 * t.ombroW),
     (x, y) => y < t.ombroY + 0.45 * t.ombroW && Math.abs(x - t.centro[y]) < 0.22 * t.ombroW);
   if (foto) acabamento(melhor.out, foto, Math.max(4, Math.round(0.08 * t.ombroW)));
   return { saida: { px: melhor.out, w: k.w, h: k.h }, cobertura, excesso: melhor.excesso, iteracoes: n, barraY: p.barra };
+}
+
+/** Soma de caixa (2r+1)² por imagem integral. */
+function somaCaixa(m: Uint8Array, w: number, h: number, r: number): Int32Array {
+  const I = new Int32Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let lin = 0;
+    for (let x = 0; x < w; x++) { lin += m[y * w + x]; I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1] + lin; }
+  }
+  const s = new Int32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const x0 = Math.max(0, x - r), x1 = Math.min(w, x + r + 1), y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
+    s[y * w + x] = I[y1 * (w + 1) + x1] - I[y0 * (w + 1) + x1] - I[y1 * (w + 1) + x0] + I[y0 * (w + 1) + x0];
+  }
+  return s;
+}
+
+/** Fechamento morfológico (dilata e erode r) de `m`, limitado ao corpo `k`. */
+function fecharMascara(m: Uint8Array, k: Mascara, r: number): Uint8Array {
+  const { w, h } = k;
+  const sd = somaCaixa(m, w, h, r), d = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) d[i] = sd[i] > 0 ? 1 : 0;
+  const se = somaCaixa(d, w, h, r), o = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, n = (Math.min(w, x + r + 1) - Math.max(0, x - r)) * (Math.min(h, y + r + 1) - Math.max(0, y - r));
+    o[i] = (m[i] || se[i] === n) && k.m[i] ? 1 : 0;
+  }
+  return o;
 }
 
 /** Coloca `cima` (RGBA, alfa) sobre `base` (RGBA opaco) e devolve uma cópia. */
