@@ -146,6 +146,7 @@ export default function Provar2D() {
           dica="A IA veste só blusas e casacos; calças e vestidos ficam na prova simples." />
       </Cartao>
       {resultado && <Image source={{ uri: resultado }} style={{ width: palco, height: foto.h * k, borderRadius: 12 }} resizeMode="contain" accessibilityLabel="Foto gerada pela IA" />}
+      <Text style={{ fontSize: 11, color: cor.suave ?? '#8a7f78', textAlign: 'center', marginTop: 8 }}>Separação da roupa: modelo treinado com Fashionpedia (CC BY 4.0, Jia et al., 2020).</Text>
     </ScrollView>
   );
 }
