@@ -679,6 +679,7 @@ function cobrirResto(out: Uint8ClampedArray, f: Rgba, alvo: Uint8Array, pele: nu
   if (!n) return;
   const media = soma / n || 1, r = 5;
   const barraMax = Math.max(2, Math.round(alcance * 0.4));
+  const barraLonga = Math.round(alcance * 1.8); // barra da blusa antiga bem mais comprida: o tecido novo segue reto, na cor da barra
   const orig = new Uint8ClampedArray(out); // peça como desenhada, antes do preenchimento
   for (let i = 0; i < w * h; i++) {
     if (!falta(i)) continue;
@@ -703,6 +704,13 @@ function cobrirResto(out: Uint8ClampedArray, f: Rgba, alvo: Uint8Array, pele: nu
     if (!decote(x, y)) {
       const du = ate(0, -1, barraMax), dl = ate(-1, 0, alcance), dr = ate(1, 0, alcance);
       let dir: [number, number, number] | null = null;
+      const duLonga = du > 0 ? du : Math.abs(x - t0.centro[y]) < 0.5 * t0.ombroW ? ate(0, -1, barraLonga) : -1;
+      if (duLonga > 0 && du <= 0) {
+        const j = ((y - duLonga) * w + x) * 4; // cor da barra, direto acima
+        base = [orig[j], orig[j + 1], orig[j + 2]];
+        out[i * 4] = Math.min(255, base[0]); out[i * 4 + 1] = Math.min(255, base[1]); out[i * 4 + 2] = Math.min(255, base[2]); out[i * 4 + 3] = 255;
+        continue;
+      }
       if (du > 0) dir = [0, -1, du];
       else if (dl > 0 && dr > 0) dir = dl <= dr ? [-1, 0, dl] : [1, 0, dr];
       // sobra de manga antiga ao lado da manga nova: o tecido continua um pouco para o lado (não vira braço nu de cor chapada)
