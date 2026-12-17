@@ -663,7 +663,7 @@ export function roupaPorBaixo(f: Rgba, k: Mascara, t: Tronco, ia?: Uint8Array | 
  * Cobre o que sobrou da roupa de baixo: perto da peça nova, com a cor da peça; longe dela, com a cor da pele.
  * Nos dois casos a luz (suavizada) da foto entra como sombra, para manter volume e dobras.
  */
-function cobrirResto(out: Uint8ClampedArray, f: Rgba, alvo: Uint8Array, pele: number[], alcance: number, decote: (x: number, y: number) => boolean) {
+function cobrirResto(out: Uint8ClampedArray, f: Rgba, alvo: Uint8Array, pele: number[], alcance: number, t0: Tronco, decote: (x: number, y: number) => boolean) {
   const { w, h } = f;
   const falta = (i: number) => alvo[i] === 1 && out[i * 4 + 3] < 200;
   // cor da peça: média dos pixels desenhados
@@ -705,6 +705,9 @@ function cobrirResto(out: Uint8ClampedArray, f: Rgba, alvo: Uint8Array, pele: nu
       let dir: [number, number, number] | null = null;
       if (du > 0) dir = [0, -1, du];
       else if (dl > 0 && dr > 0) dir = dl <= dr ? [-1, 0, dl] : [1, 0, dr];
+      // sobra de manga antiga ao lado da manga nova: o tecido continua um pouco para o lado (não vira braço nu de cor chapada)
+      else if (y < t0.ombroY + 0.3 * t0.ombroW && Math.abs(x - t0.centro[y]) > 0.3 * t0.ombroW && ate(0, 1, alcance) > 0) dir = [0, 1, ate(0, 1, alcance)]; // ombro da blusa antiga, mais alto que o da nova
+      else if ((dl > 0 || dr > 0) && Math.abs(x - t0.centro[y]) > 0.45 * t0.ombroW) dir = dl > 0 ? [-1, 0, dl] : [1, 0, dr];
       if (dir) {
         base = corPeca;
         // textura: espelha a peça na borda, como se o tecido continuasse
@@ -765,7 +768,7 @@ export function ajustarAoCorpo(k: Mascara, peca: Rgba, comprimento: Comprimento 
   }
   const cobertura = melhor.cobertura;
   fecharFrestas(melhor.out, k, Math.round(0.18 * t.ombroW));
-  if (foto && alvoM) cobrirResto(melhor.out, foto, alvoM, rb!.pele, Math.round(0.3 * t.ombroW),
+  if (foto && alvoM) cobrirResto(melhor.out, foto, alvoM, rb!.pele, Math.round(0.3 * t.ombroW), t,
     (x, y) => y < t.ombroY + 0.45 * t.ombroW && Math.abs(x - t.centro[y]) < 0.22 * t.ombroW);
   if (foto) acabamento(melhor.out, foto, Math.max(4, Math.round(0.08 * t.ombroW)));
   return { saida: { px: melhor.out, w: k.w, h: k.h }, cobertura, excesso: melhor.excesso, iteracoes: n, barraY: p.barra };
