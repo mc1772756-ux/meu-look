@@ -8,3 +8,6 @@
 - Crédito a exibir no app: "Fashionpedia (CC BY 4.0)".
 
 Resultado nas 100 fotos de teste: 96,8% dos pixels certos; roupa de cima IoU 0,76 (Dice 0,87); roupa de baixo IoU 0,53.
+
+## preencher.onnx (~3,5 MB)
+U-Net pequena (4 canais: RGB com buraco zerado + máscara), 160×224, treinada em CPU (6 épocas, `treinar_preencher.py`) com 6.000 fotos do Fashionpedia (CC BY 4.0) e buracos aleatórios (barra, lateral, ombro). Usada em `lib/preencherIA.ts` para refinar as sobras da roupa antiga nos ombros e nas laterais. Resultado é suave/borrado (CPU, poucas épocas); com GPU e mais épocas melhora.

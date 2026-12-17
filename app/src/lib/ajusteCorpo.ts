@@ -14,7 +14,7 @@ export type Tronco = {
   /** pose detectada (MoveNet), quando houver: ombros e braços vêm dela */
   pose?: Pose;
 };
-export type Ajuste = { saida: Rgba; cobertura: number; excesso: number; iteracoes: number; barraY: number };
+export type Ajuste = { saida: Rgba; cobertura: number; excesso: number; iteracoes: number; barraY: number; /** pixels da roupa antiga que o encaixe teve de preencher (para a IA de preenchimento refinar) */ buracos?: Uint8Array };
 export type Comprimento = 'cropped' | 'normal' | 'longa';
 
 const COMP: Record<Comprimento, number> = { cropped: 0.8, normal: 1.25, longa: 1.5 };
@@ -663,20 +663,21 @@ export function roupaPorBaixo(f: Rgba, k: Mascara, t: Tronco, ia?: Uint8Array | 
  * Cobre o que sobrou da roupa de baixo: perto da peça nova, com a cor da peça; longe dela, com a cor da pele.
  * Nos dois casos a luz (suavizada) da foto entra como sombra, para manter volume e dobras.
  */
-function cobrirResto(out: Uint8ClampedArray, f: Rgba, alvo: Uint8Array, pele: number[], alcance: number, t0: Tronco, decote: (x: number, y: number) => boolean) {
+function cobrirResto(out: Uint8ClampedArray, f: Rgba, alvo: Uint8Array, pele: number[], alcance: number, t0: Tronco, decote: (x: number, y: number) => boolean): Uint8Array {
   const { w, h } = f;
+  const preenchido = new Uint8Array(w * h);
   const falta = (i: number) => alvo[i] === 1 && out[i * 4 + 3] < 200;
   // cor da peça: média dos pixels desenhados
   let pr = 0, pg = 0, pb = 0, pn = 0;
   for (let i = 0; i < w * h; i++) if (out[i * 4 + 3] >= 200) { pr += out[i * 4]; pg += out[i * 4 + 1]; pb += out[i * 4 + 2]; pn++; }
-  if (!pn) return;
+  if (!pn) return preenchido;
   const corPeca = [pr / pn, pg / pn, pb / pn];
   // brilho suavizado da foto (média em janela) para sombrear
   const lum = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) lum[i] = 0.3 * f.px[i * 4] + 0.59 * f.px[i * 4 + 1] + 0.11 * f.px[i * 4 + 2];
   let soma = 0, n = 0;
   for (let i = 0; i < w * h; i++) if (falta(i)) { soma += lum[i]; n++; }
-  if (!n) return;
+  if (!n) return preenchido;
   const media = soma / n || 1, r = 5;
   const barraMax = Math.max(2, Math.round(alcance * 0.4));
   const barraLonga = Math.round(alcance * 1.8); // barra da blusa antiga bem mais comprida: o tecido novo segue reto, na cor da barra
@@ -708,7 +709,7 @@ function cobrirResto(out: Uint8ClampedArray, f: Rgba, alvo: Uint8Array, pele: nu
       if (duLonga > 0 && du <= 0) {
         const j = ((y - duLonga) * w + x) * 4; // cor da barra, direto acima
         base = [orig[j], orig[j + 1], orig[j + 2]];
-        out[i * 4] = Math.min(255, base[0]); out[i * 4 + 1] = Math.min(255, base[1]); out[i * 4 + 2] = Math.min(255, base[2]); out[i * 4 + 3] = 255;
+        out[i * 4] = Math.min(255, base[0]); out[i * 4 + 1] = Math.min(255, base[1]); out[i * 4 + 2] = Math.min(255, base[2]); out[i * 4 + 3] = 255; // barra reta: não vai para a IA de preenchimento (ela borra a cor da calça)
         continue;
       }
       if (du > 0) dir = [0, -1, du];
@@ -727,8 +728,9 @@ function cobrirResto(out: Uint8ClampedArray, f: Rgba, alvo: Uint8Array, pele: nu
       }
     }
     if (base === pele && d2([f.px[i * 4], f.px[i * 4 + 1], f.px[i * 4 + 2]], pele) < 60 * 60) continue; // já é pele: fica a foto
-    out[i * 4] = Math.min(255, base[0] * k); out[i * 4 + 1] = Math.min(255, base[1] * k); out[i * 4 + 2] = Math.min(255, base[2] * k); out[i * 4 + 3] = 255;
+    out[i * 4] = Math.min(255, base[0] * k); out[i * 4 + 1] = Math.min(255, base[1] * k); out[i * 4 + 2] = Math.min(255, base[2] * k); out[i * 4 + 3] = 255; preenchido[i] = 1;
   }
+  return preenchido;
 }
 
 /**
@@ -776,10 +778,11 @@ export function ajustarAoCorpo(k: Mascara, peca: Rgba, comprimento: Comprimento 
   }
   const cobertura = melhor.cobertura;
   fecharFrestas(melhor.out, k, Math.round(0.18 * t.ombroW));
-  if (foto && alvoM) cobrirResto(melhor.out, foto, alvoM, rb!.pele, Math.round(0.3 * t.ombroW), t,
+  let buracos: Uint8Array | undefined;
+  if (foto && alvoM) buracos = cobrirResto(melhor.out, foto, alvoM, rb!.pele, Math.round(0.3 * t.ombroW), t,
     (x, y) => y < t.ombroY + 0.45 * t.ombroW && Math.abs(x - t.centro[y]) < 0.22 * t.ombroW);
   if (foto) acabamento(melhor.out, foto, Math.max(4, Math.round(0.08 * t.ombroW)));
-  return { saida: { px: melhor.out, w: k.w, h: k.h }, cobertura, excesso: melhor.excesso, iteracoes: n, barraY: p.barra };
+  return { saida: { px: melhor.out, w: k.w, h: k.h }, cobertura, excesso: melhor.excesso, iteracoes: n, barraY: p.barra, buracos };
 }
 
 /** Soma de caixa (2r+1)² por imagem integral. */

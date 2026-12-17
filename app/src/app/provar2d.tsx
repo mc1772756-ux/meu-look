@@ -7,6 +7,7 @@ import { fotoAtual, listarPecas, type FotoUsuaria, type Peca } from '../lib/arma
 import { escalar, iaVesteEssaPeca, mover, posicaoInicial, provarComIA, type Ret } from '../lib/provaIA';
 import { detectarPose, type Pose } from '../lib/pose';
 import { detectarRoupa } from '../lib/roupaIA';
+import { preencherBuracos } from '../lib/preencherIA';
 import { ajustarAoCorpo, compor, segmentarAuto, type Comprimento, type Rgba } from '../lib/ajusteCorpo';
 import { abrirReduzida, bitmapParaImagem, lerPixels, paraPng } from '../lib/imagem';
 import type { Mascara } from '../lib/silhueta';
@@ -81,7 +82,14 @@ export default function Provar2D() {
       const r = ajustarAoCorpo(b.mascara, { px: g.px, w: g.w, h: g.h }, comprimentoDe(peca.tipo), 8, b.foto, b.pose, b.roupaIA);
       if (!r) { setMsg({ t: 'Não achei seu corpo na foto. Use uma foto de frente com parede lisa; enquanto isso, ajuste a peça com as setas.', erro: true }); }
       else {
-        const novo = compor(b.atual, r.saida);
+        let saida = r.saida;
+        if (r.buracos) {
+          // IA de preenchimento: refina as sobras da roupa antiga já cobertas (só web)
+          const comp = compor(b.atual, r.saida);
+          const fill = await preencherBuracos(comp.px, comp.w, comp.h, r.buracos);
+          if (fill) saida = { px: fill, w: comp.w, h: comp.h };
+        }
+        const novo = saida === r.saida ? compor(b.atual, r.saida) : saida;
         b.atual = novo;
         setEncaixada(`data:image/png;base64,${paraPng(bitmapParaImagem(novo))}`);
         setPostas((m) => { const n = { ...m }; delete n[peca.id]; return n; });

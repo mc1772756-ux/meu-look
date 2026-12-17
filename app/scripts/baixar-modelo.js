@@ -48,7 +48,10 @@ async function baixar({ url, sha256, destino }) {
 // Modelo treinado para o app (separa a roupa de cima da pele): vem no próprio repositório, sem download.
 const PROPRIO = { origem: require('path').join(__dirname, '..', 'modelos-treinados', 'roupa.onnx'), destino: 'public/modelos/roupa.onnx' };
 fs.mkdirSync('public/modelos', { recursive: true });
-if (fs.existsSync(PROPRIO.origem)) fs.copyFileSync(PROPRIO.origem, PROPRIO.destino);
-else console.log('Modelo de roupa não encontrado em', PROPRIO.origem);
+for (const nome of ['roupa.onnx', 'preencher.onnx']) {
+  const origem = require('path').join(__dirname, '..', 'modelos-treinados', nome);
+  if (fs.existsSync(origem)) fs.copyFileSync(origem, `public/modelos/${nome}`);
+  else console.log('Modelo não encontrado em', origem);
+}
 
 (async () => { for (const m of MODELOS) await baixar(m); })().catch((e) => { console.error(e.message); process.exit(1); });
